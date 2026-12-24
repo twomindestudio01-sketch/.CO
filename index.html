@@ -122,6 +122,7 @@
   #banner{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-size:clamp(28px,7vw,64px);font-weight:900;letter-spacing:3px;color:#ffd60a;text-shadow:0 0 30px rgba(255,180,0,.8),0 4px 0 #7a4d00;text-align:center;transition:opacity .3s;width:94vw}
   #hurtVin{position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(255,0,0,.55);opacity:0}
   #dmgVin{position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(0,140,255,.5);opacity:0}
+  #hintText{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);background:rgba(5,10,24,.78);border:1px solid rgba(255,214,10,.65);color:#ffe97a;padding:9px 20px;border-radius:999px;font-weight:900;font-size:14px;text-align:center;max-width:94vw;pointer-events:none}
   #dropBtn{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;border:none;border-radius:999px;padding:17px 40px;font-size:21px;font-weight:900;letter-spacing:1px;background:linear-gradient(180deg,#ffcf3d,#ff8a00);color:#241300;box-shadow:0 6px 0 #9c5200,0 16px 34px rgba(255,140,0,.5);animation:dropBounce .8s infinite alternate}
   #dropBtn:active{transform:translateX(-50%) translateY(4px)}
   @keyframes dropBounce{from{margin-bottom:0}to{margin-bottom:10px}}
@@ -278,6 +279,7 @@
   <button id="btnMapT" class="touchBtn">🗺️</button>
   <button id="btnViewT" class="touchBtn">👁️</button>
   <div id="zoneMsg"></div>
+  <div id="hintText" class="hidden"></div>
   <div id="banner"></div>
   <div id="minimapBox"><canvas id="minimap" width="300" height="300"></canvas></div>
   <div id="killfeed"></div>
@@ -349,6 +351,7 @@ const pick = (arr)=> arr[(Math.random()*arr.length)|0];
 const dist2 = (ax,ay,bx,by)=>{ const x=ax-bx, y=ay-by; return x*x+y*y; };
 const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
 const angleTo = (ax,ay,bx,by)=> Math.atan2(by-ay, bx-ax);
+const wrapAngle = (a)=> ((a+Math.PI)%TAU+TAU)%TAU-Math.PI;
 function rr(c,x,y,w,h,r){ r=Math.min(r,w/2,h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
 
 /* ---------------- OUTFIT PALETTES ---------------- */
@@ -388,8 +391,8 @@ let gunAmmo = GUNS.map(g=>g.mag);
 
 /* ---------------- LEVELS ---------------- */
 const LEVELS = [
-  {name:"Bermuda Yard",  skill:0.45, botDmg:0.55, zoneWait:26, xpMult:1.0, botSpeed:0.9},
-  {name:"Kalahari",      skill:0.58, botDmg:0.7,  zoneWait:23, xpMult:1.3, botSpeed:0.95},
+  {name:"Bermuda Yard",  skill:0.45, botDmg:0.45, zoneWait:26, xpMult:1.0, botSpeed:0.9},
+  {name:"Kalahari",      skill:0.58, botDmg:0.62,  zoneWait:23, xpMult:1.3, botSpeed:0.95},
   {name:"Purgatory",     skill:0.7,  botDmg:0.85, zoneWait:20, xpMult:1.7, botSpeed:1.0},
   {name:"Alpine",        skill:0.8,  botDmg:1.0,  zoneWait:18, xpMult:2.1, botSpeed:1.03},
   {name:"Neon City",     skill:0.9,  botDmg:1.15, zoneWait:16, xpMult:2.6, botSpeed:1.06},
@@ -499,6 +502,7 @@ let player = null;
 let bots = [];
 let bullets = [];
 let particles = [];
+let floaters = [];
 let pickups = [];
 let obstacles = [];
 let decors = [];
@@ -514,6 +518,7 @@ let lobbyTime = 0;
 let matchTimer = 0;
 const keys = {};
 let mouse = {x:0,y:0,down:false,pressed:false};
+let lastMouseX = null, mouseDXAcc = 0;
 let joyMoveVec = {x:0,y:0}, joyAimVec = {x:0,y:0};
 let isTouch = false;
 let viewMode = (profile.view==='top')?'top':'front';
@@ -798,10 +803,12 @@ function damage(target, dmg, attacker, gunIdx){
     particles.push({x:target.x+rand(-12,12), y:target.y+rand(-12,12), vx:rand(-110,110), vy:rand(-110,110), life:rand(.2,.45), t:0, col:'#ff4757', r:rand(2,4.5)});
   if(attacker && attacker.isPlayer){
     matchStats.dmg += Math.round(d);
+    floaters.push({x:target.x+rand(-8,8), y:target.y-28, vy:-48, t:0, life:0.7, text:Math.round(d), col:'#ffd60a', big:false});
     document.getElementById('dmgVin').style.opacity = 1;
   }
   if(target.isPlayer){
     shake = Math.min(shake+3, 10);
+    if(attacker){ target.lastDmgFrom=angleTo(target.x,target.y,attacker.x,attacker.y); target.lastDmgT=timeNow; }
     document.getElementById('hurtVin').style.opacity = 0.9;
     beep(120,0.1,'sawtooth',0.06);
   }
@@ -816,6 +823,7 @@ function kill(victim, attacker, gunIdx){
   addKillfeed(an, victim.name, gn, attacker && attacker.isPlayer, victim.isPlayer);
   if(attacker && attacker.isPlayer){
     matchStats.kills++;
+    floaters.push({x:victim.x, y:victim.y-36, vy:-34, t:0, life:1.1, text:'+KILL', col:'#ff6b81', big:true});
     document.getElementById('killCount').textContent = matchStats.kills;
     beep(880,0.12,'square',0.05); setTimeout(()=>beep(1320,0.14,'square',0.05),90);
   }
@@ -889,6 +897,26 @@ function updateZone(dt){
   if(player) applyZoneDmg(player);
   for(const b of bots) applyZoneDmg(b);
 }
+function updateHint(){
+  const el=document.getElementById('hintText');
+  if(!el) return;
+  if(!player||state!=='playing'){ el.classList.add('hidden'); return; }
+  let txt='';
+  if(drop && drop.mode==='plane') txt='✈️ Plane aa raha hai — CLICK / SPACE se jump karo!';
+  else if(drop && drop.mode==='falling') txt='🪂 WASD / stick se landing ki jagah chuno';
+  else if(matchTimer<14){
+    txt = viewMode==='front'
+      ? (isTouch ? '🎮 Left stick = chalao • Right stick = camera ghumao + goli • 🗺️ button = map' : '🖱️ Mouse ghumao = camera • WASD = chalao • CLICK = goli • M = map')
+      : (isTouch ? '🎮 Left stick chalao • Right stick aim + goli • 🗺️ = map' : '⌨️ WASD chalao • Mouse aim • CLICK goli chalao • M = map');
+  } else if(viewMode==='front'){
+    for(const b of bots){
+      if(!b.alive||b.falling) continue;
+      if(dist2(player.x,player.y,b.x,b.y)<430*430 && Math.abs(wrapAngle(angleTo(player.x,player.y,b.x,b.y)-player.angle))<0.55){ txt='⚠️ DUSHMAN SAMNE HAI — GOLI MARO! 🔥'; break; }
+    }
+  }
+  if(txt){ el.textContent=txt; el.classList.remove('hidden'); }
+  else el.classList.add('hidden');
+}
 function showBanner(txt){
   const b = document.getElementById('banner');
   b.textContent = txt; b.style.opacity = 1;
@@ -901,7 +929,7 @@ function makeDrop(){
   const s=pick(corners);
   const tx=WORLD/2+rand(-800,800), ty=WORLD/2+rand(-800,800);
   const ang=angleTo(s[0],s[1],tx,ty);
-  return {mode:'plane', planeX:s[0], planeY:s[1], ang:ang, speed:640,
+  return {mode:'plane', planeX:s[0], planeY:s[1], ang:ang, speed:740,
     traveled:0, total:Math.hypot(tx-s[0],ty-s[1]),
     ejectX:0, ejectY:0, landX:0, landY:0, fallT:0, fallDur:1.8};
 }
@@ -999,10 +1027,10 @@ function updateBot(b, dt){
     if(d > ideal+30) radial = 1; else if(d < ideal-50) radial = -0.7;
     mx = Math.cos(ang)*radial + Math.cos(ang+Math.PI/2)*b.strafeDir*0.75;
     my = Math.sin(ang)*radial + Math.sin(ang+Math.PI/2)*b.strafeDir*0.75;
-    const reaction = (1-b.skill)*900 + 180;
+    const reaction = (1-b.skill)*1100 + 240;
     if(d < g.range*0.92 && b.fireCd<=0 && b.reloading<=0){
       if(Math.random() < 0.25 + b.skill*0.5){
-        const miss = (1-b.skill) * 190;
+        const miss = (1-b.skill) * 240;
         const px = t.x + (t.vx||0)*0.12 + rand(-miss,miss);
         const py = t.y + (t.vy||0)*0.12 + rand(-miss,miss);
         shoot(b, angleTo(b.x,b.y,px,py));
@@ -1084,11 +1112,12 @@ function updatePlayer(dt){
   } else { p.vx=0; p.vy=0; }
 
   let aimAngle = p.angle;
+  if(!front) mouseDXAcc=0;
   if(front){
     // FRONT camera: mouse left/right ghumane se camera turn hota hai
     if(!isTouch){
-      const off = (mouse.x - W/2)/(W/2);
-      if(Math.abs(mouse.x-W/2)>22) p.angle += clamp(off,-1,1)*2.7*dt;
+      p.angle += mouseDXAcc*0.0045;
+      mouseDXAcc=0;
     } else if(joyAimVec.x||joyAimVec.y){
       p.angle += joyAimVec.x*3.0*dt;
     }
@@ -1113,7 +1142,21 @@ function updatePlayer(dt){
   if(wantFire){
     if(p.fireCd<=0 && p.reloading<=0){
       if(gunAmmo[p.gun]<=0){ startReload(p); }
-      else if(g.auto || mouse.pressed || isTouch){ shoot(p, aimAngle); }
+      else if(g.auto || mouse.pressed || isTouch){
+        let shotA=aimAngle;
+        if(front){
+          let bestA=null, bd=0.11;
+          for(const bt of bots){
+            if(!bt.alive||bt.falling) continue;
+            if(dist2(p.x,p.y,bt.x,bt.y)>950*950) continue;
+            const ea=angleTo(p.x,p.y,bt.x,bt.y);
+            const df=Math.abs(wrapAngle(ea-p.angle));
+            if(df<bd){ bd=df; bestA=ea; }
+          }
+          if(bestA!==null) shotA=p.angle+wrapAngle(bestA-p.angle)*0.55;
+        }
+        shoot(p, shotA);
+      }
     }
   }
   mouse.pressed = false;
@@ -1174,6 +1217,11 @@ function updateBullets(dt){
     p.t += dt; p.x += p.vx*dt; p.y += p.vy*dt;
     p.vx *= 0.92; p.vy *= 0.92;
     if(p.t>=p.life) particles.splice(i,1);
+  }
+  for(let i=floaters.length-1;i>=0;i--){
+    const f = floaters[i];
+    f.t += dt; f.y += f.vy*dt;
+    if(f.t>=f.life) floaters.splice(i,1);
   }
 }
 
@@ -1566,6 +1614,7 @@ function renderTop(){
   drawCharacter(player);
   drawBullets();
   drawParticles();
+  drawFloatersTop();
   drawHouseRoofs();
   drawPlaneAndChute();
   drawZone();
@@ -1996,7 +2045,13 @@ function drawPlayerFront(){
 }
 function drawCrosshair(){
   const x=W/2, y=H*0.44;
-  ctx.strokeStyle='rgba(255,255,255,0.95)'; ctx.lineWidth=2;
+  let lock=false;
+  for(const b of bots){
+    if(!b.alive||b.falling) continue;
+    if(dist2(player.x,player.y,b.x,b.y)>950*950) continue;
+    if(Math.abs(wrapAngle(angleTo(player.x,player.y,b.x,b.y)-player.angle))<0.07){ lock=true; break; }
+  }
+  ctx.strokeStyle=lock?'#ff4757':'rgba(255,255,255,0.95)'; ctx.lineWidth=2;
   ctx.beginPath(); ctx.arc(x,y,12,0,TAU); ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(x,y-20); ctx.lineTo(x,y-7);
@@ -2030,6 +2085,62 @@ function drawZoneFront(){
     else pen=false;
   }
   ctx.stroke();
+}
+function drawFloatersTop(){
+  ctx.save(); ctx.textAlign='center';
+  for(const f of floaters){
+    ctx.globalAlpha=1-f.t/f.life;
+    ctx.font='900 '+(f.big?26:19)+'px Arial';
+    ctx.fillStyle=f.col; ctx.strokeStyle='rgba(0,0,0,0.6)'; ctx.lineWidth=4;
+    ctx.strokeText(f.text,f.x,f.y); ctx.fillText(f.text,f.x,f.y);
+  }
+  ctx.restore();
+}
+function drawFloatersFront(){
+  ctx.save(); ctx.textAlign='center';
+  for(const f of floaters){
+    const pt=sp(f.x,f.y,44); if(!pt||pt.cz<10) continue;
+    const fs=clamp(pt.s,0.5,1.8);
+    ctx.globalAlpha=1-f.t/f.life;
+    ctx.font='900 '+((f.big?30:21)*fs)+'px Arial';
+    ctx.fillStyle=f.col; ctx.strokeStyle='rgba(0,0,0,0.65)'; ctx.lineWidth=4*fs;
+    ctx.strokeText(f.text,pt.x,pt.y); ctx.fillText(f.text,pt.x,pt.y);
+  }
+  ctx.restore();
+}
+function drawIndicatorsFront(){
+  if(player.falling) return;
+  const cx=W/2, cy=H*0.44;
+  // kis taraf se damage para — laal teer
+  if(player.lastDmgT!==undefined && player.lastDmgFrom!==undefined && timeNow-player.lastDmgT<1.1){
+    const rel=wrapAngle(player.lastDmgFrom-player.angle);
+    const R=54, a=Math.max(0,1-(timeNow-player.lastDmgT)/1.1);
+    ctx.save(); ctx.globalAlpha=a;
+    ctx.translate(cx+Math.sin(rel)*R, cy-Math.cos(rel)*R); ctx.rotate(rel);
+    ctx.fillStyle='#ff4757';
+    ctx.beginPath(); ctx.moveTo(0,-13); ctx.lineTo(10,7); ctx.lineTo(-10,7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // paas wale dushman jo samne nahi dikh rahe — kinare par laal teer
+  const list=[];
+  for(const b of bots){
+    if(!b.alive||b.falling) continue;
+    const d=Math.hypot(b.x-player.x,b.y-player.y);
+    if(d>760||d<40) continue;
+    if(proj(b.x,b.y).cz>60) continue;
+    list.push({d:d, rel:wrapAngle(angleTo(player.x,player.y,b.x,b.y)-player.angle)});
+  }
+  list.sort((a,b)=>a.d-b.d);
+  for(const e of list.slice(0,6)){
+    const R=Math.min(W,H)*0.34;
+    const sx=clamp(cx+Math.sin(e.rel)*R*1.3,26,W-26);
+    const sy=clamp(cy-Math.cos(e.rel)*R,70,H-130);
+    ctx.save(); ctx.globalAlpha=clamp(1-e.d/760,0.3,0.95);
+    ctx.translate(sx,sy); ctx.rotate(e.rel);
+    ctx.fillStyle='#ff4757';
+    ctx.beginPath(); ctx.moveTo(0,-11); ctx.lineTo(8,7); ctx.lineTo(-8,7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
 }
 function renderFront(){
   PF.fx=Math.cos(player.angle); PF.fy=Math.sin(player.angle);
@@ -2106,6 +2217,8 @@ function renderFront(){
     }
   }
   ctx.globalAlpha=1;
+  drawFloatersFront();
+  drawIndicatorsFront();
   if(!player.falling){ drawPlayerFront(); drawCrosshair(); }
   ctx.restore();
   drawMinimap();
@@ -2229,7 +2342,7 @@ function startMatch(){
   gunAmmo = GUNS.map(g=>g.mag);
   player = makePlayer(profile.name);
   bots = makeBots(selectedLevel);
-  bullets = []; particles = [];
+  bullets = []; particles = []; floaters = [];
   zone = makeZone(selectedLevel);
   drop = makeDrop();
   player.x=drop.planeX; player.y=drop.planeY; player.falling=true;
@@ -2252,7 +2365,7 @@ function startMatch(){
   document.getElementById('zoneMsg').textContent='';
   refreshWeaponHUD(); refreshHpHUD();
   viewMode = (profile.view==='top')?'top':'front';
-  mouse.x=W/2; mouse.y=H*0.42; mouse.down=false;
+  mouse.x=W/2; mouse.y=H*0.42; mouse.down=false; mouseDXAcc=0; lastMouseX=null;
   state = 'playing'; paused = false;
   showBanner('LEVEL '+(selectedLevel+1)+' — ' + LEVELS[selectedLevel].name.toUpperCase() + '!');
   beep(523,0.12,'square',0.05);
@@ -2322,6 +2435,7 @@ function loop(now){
     render();
     document.getElementById('aliveCount').textContent = aliveCount();
     refreshHpHUD();
+    updateHint();
     if(player.alive && drop && drop.mode==='landed' && aliveCount()===1) endMatch(true);
     }
   } else if(state==='menu'){
@@ -2388,7 +2502,7 @@ canvas.addEventListener('contextmenu', e=>e.preventDefault());
 document.getElementById('dropBtn').addEventListener('click', ()=>{ eject(); });
 
 /* ---------------- INPUT: MOUSE ---------------- */
-canvas.addEventListener('mousemove', (e)=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+canvas.addEventListener('mousemove', (e)=>{ if(lastMouseX!==null) mouseDXAcc += (e.clientX-lastMouseX); lastMouseX=e.clientX; mouse.x=e.clientX; mouse.y=e.clientY; });
 canvas.addEventListener('mousedown', (e)=>{
   if(state==='playing' && drop && drop.mode==='plane'){ eject(); return; }
   if(e.button===0){ mouse.down=true; mouse.pressed=true; }
