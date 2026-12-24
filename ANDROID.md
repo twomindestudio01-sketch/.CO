@@ -36,6 +36,24 @@ So: Unity 6 project, signed release APK, and ASP.NET/PostgreSQL hosting are
   a future Unity client can connect with a standard WebSocket library and
   the *same* server/accounts/matchmaking.
 
+## 3D development path (audit Task 7 — honest status)
+Current reality: `index.html` is a **Canvas 2D** browser prototype (TOP/FRONT
+camera renderers over 2D sprite drawing). It is **not** a Unity 3D game and is
+not presented as one. The working browser/Android (Capacitor) prototype is
+preserved as-is; the 3D path below is separate future work requiring Unity Hub
+on a development machine (not available in the Arena sandbox):
+
+1. Create Unity 6 project (URP template) in a new repo folder, e.g. `unity-client/`.
+2. Networking: do **not** use Netcode for GameObjects for WebGL (unsupported).
+   Use a WebSocket client against this same server protocol (auth → queue →
+   state/shot → matchEnd) — accounts/inventory/matchmaking already exist server-side.
+3. WebGL: `Build Settings → Web`, ensure no platform-specific APIs; test in Chrome.
+4. Android: IL2CPP + ARM64, touch controls, graphics tiers (LOW/MED/HIGH).
+5. Verify both clients against the same server build; reconcile protocol versions.
+
+No Unity project files are committed until they can be built and verified —
+committing unverifiable Unity YAML would be fake deliverable.
+
 ## If you still want Unity 6 later
 1. Install Unity Hub + Unity 6 + Android Build Support on your PC (free
    Personal license under $200k revenue).
@@ -46,7 +64,7 @@ Everything server-side (accounts, inventory, matchmaking v1) already exists
 and would be reused unchanged.
 
 ## Acceptance checklist (spec §17) — honest status
-- [ ] Android APK installs/launches — *pending first GitHub Actions run*
+- [ ] Android APK installs/launches — *build via GitHub Actions (pinned Capacitor 9.2.1); result in AUDIT.md; device install test pending a physical phone*
 - [x] Browser version loads and plays (local + online modes)
 - [x] Both platforms can authenticate — *same accounts/API for all clients; browser verified, Android uses identical client*
 - [x] Same player account across clients (server profiles)

@@ -46,7 +46,10 @@ disconnect/rejoin snapshot, unique places 1..8, rewards written by server only.
 |---|---|---|
 | `PORT` | `9000` | HTTP/WS port (Render/Railway set this automatically) |
 | `ARENA_SECRET` | dev default (unsafe!) | Token HMAC secret — **must set in production** |
-| `ARENA_DB` | `data/arena.db` | SQLite file path |
+| `ARENA_DB` | `data/arena.db` | SQLite file path (ignored when DATABASE_URL set) |
+| `DATABASE_URL` | — | PostgreSQL connection string (production) |
+| `ARENA_PG_POOL_MAX` | `10` | PG pool size |
+| `ALLOWED_ORIGINS` | `*` | CORS allowlist (comma-separated) in production |
 | `ARENA_DATA_DIR` | `data/` | Data directory |
 
 ## REST API
@@ -56,12 +59,16 @@ disconnect/rejoin snapshot, unique places 1..8, rewards written by server only.
 - `POST /api/profile` (Bearer) → cosmetic/settings only. **xp/gold/diamonds/owned items are NEVER accepted from the client.**
 - `POST /api/shop/buy {type:'preset'|'skin', id}` (Bearer) → server checks price/balance, deducts, grants
 - `GET  /api/leaderboard?limit=50` → real DB rows only
-- `GET  /api/friends`, `POST /api/friends/add`, `POST /api/friends/remove`
+- `GET  /api/friends`, `POST /api/friends/request`, `GET /api/friends/requests`, `POST /api/friends/respond`, `POST /api/friends/remove`
+- `POST /api/block`, `POST /api/unblock`
+- `GET  /api/missions`, `POST /api/missions/claim` (server-side, progress from real matches)
+- `GET  /api/achievements`
+- `POST /api/refresh {refreshToken}` (rotation), `POST /api/logout` (revokes all tokens)
 - `POST /api/report {targetUsername, reason}` → moderation queue in DB
 - `GET  /api/health`
 
 ## WebSocket protocol (`/ws`)
-Client → server: `auth{token}`, `queue{botFill}`, `cancelQueue`,
+Client → server: `auth{token}`, `queue{botFill}`, `cancelQueue`, `chat{text,channel}`, `partyInvite{username}`, `partyReady{ready}`,
 `state{x,y,angle,crouch,weapon}` (~10Hz), `shot{targetId,weapon}`,
 `rejoin{matchId}`, `partyCreate`, `partyJoin{code}`, `partyLeave`, `ping`.
 Server → client: `welcome`, `queued`, `matchStart`, `state` (all players + zone),
