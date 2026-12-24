@@ -2827,6 +2827,15 @@ function addChat(sender,text,me,color){
   box.scrollTop=box.scrollHeight;
 }
 function sendChat(){
+  if(wsReady){
+    const _inp=document.getElementById('chatInput');
+    const _txt=_inp.value.trim();
+    if(!_txt) return;
+    _inp.value='';
+    wsSendSafe({t:'chat',channel:'lobby',text:_txt});
+    addChat(profile.name,_txt,true,'#ffd60a');
+    return;
+  }
   const inp=document.getElementById('chatInput');
   const txt=inp.value.trim();
   if(!txt) return;
@@ -3199,6 +3208,25 @@ function renderStore(){
   drawOutfitCanvases();
 }
 function renderMissions(){
+  if(authToken&&backendURL()){
+    apiCall('/api/missions','GET').then(r=>{ if(r&&r.missions) renderMissionsServer(r.missions); }).catch(()=>renderMissionsLocal());
+    return;
+  }
+  renderMissionsLocal();
+}
+function renderMissionsServer(m){
+  modalKind='missions';
+  const sec=(title,set)=>'<h3 style="color:#fff;margin:14px 0 8px">'+title+'</h3>'+set.items.map(it=>{
+    const pct=Math.min(100,it.target?it.progress/it.target*100:0);
+    let btn='';
+    if(it.claimed) btn='<span class="wpBadge has">✔ CLAIMED</span>';
+    else if(it.done) btn='<button class="wpBadge start" style="border:none;cursor:pointer;font-family:inherit" data-act="claimServer" data-id="'+it.id+'">🎁 CLAIM +'+it.reward+'🪙</button>';
+    else btn='<span class="wpBadge lock">'+it.progress+' / '+it.target+'</span>';
+    return '<div class="wpRow"><div class="wpInfo"><b style="font-size:14px">'+it.text+'</b><div class="wpBarOuter" style="margin-top:6px"><div class="wpBarFill" style="width:'+pct+'%;background:linear-gradient(90deg,#00cfff,#00e58c)"></div></div></div>'+btn+'</div>';
+  }).join('');
+  openModal('🎯 MISSIONS','<p style="color:#9fd8ff;font-size:13px">☁️ Server missions — progress asal matches se auto-update, rewards server se!</p>'+sec('☀️ DAILY MISSIONS',m.daily)+sec('📅 WEEKLY MISSIONS',m.weekly));
+}
+function renderMissionsLocal(){
   modalKind='missions';
   ensureMissions();
   const sec=(title,set,key)=>'<h3 style="color:#fff;margin:14px 0 8px">'+title+'</h3>'+set.items.map((m,i)=>{
@@ -3310,6 +3338,7 @@ document.getElementById('lobbyModal').addEventListener('click',e=>{
   else if(act==='buySkin') buySkin(t.dataset.id);
   else if(act==='equipSkin') equipSkin(t.dataset.id);
   else if(act==='claim') claimMission(t.dataset.set,parseInt(t.dataset.i));
+  else if(act==='claimServer'){ apiCall('/api/missions/claim','POST',{missionId:t.dataset.id}).then(r=>{ applyServerProfile(r.profile); showToast('🎁 +'+r.reward+' Gold (server se mila)'); renderMissions(); }).catch(e=>showToast('❌ '+((e&&e.error)||'Server error'))); }
   else if(act==='gfx'){ profile.graphics=t.dataset.v; saveProfile(); renderSettings(); showToast('📺 Graphics: '+t.dataset.v.toUpperCase()); }
   else if(act==='soundToggle'){ profile.sound=!profile.sound; saveProfile(); renderSettings(); }
   else if(act==='camTop'){ setViewMode('top'); renderSettings(); }
@@ -3323,6 +3352,9 @@ document.getElementById('lobbyModal').addEventListener('click',e=>{
   else if(act==='authLogin'){ doAuth('login'); }
   else if(act==='authRegister'){ doAuth('register'); }
   else if(act==='authLogout'){ doLogout(); }
+  else if(act==='friendAccept'||act==='friendDecline'){ apiCall('/api/friends/respond','POST',{id:parseInt(t.dataset.id),accept:act==='friendAccept'}).then(()=>{ showToast(act==='friendAccept'?'👥 Friend add ho gaya!':'✖ Request decline'); loadServerFriends(); }).catch(e=>showToast('❌ '+((e&&e.error)||'Server error'))); }
+  else if(act==='friendAdd'){ const v=((document.getElementById('friendNameInput')||{}).value||'').trim(); if(v) apiCall('/api/friends/request','POST',{username:v}).then(()=>{ showToast('✉️ Request bhej di!'); loadServerFriends(); }).catch(e=>showToast('❌ '+((e&&e.error)||'Server error'))); }
+  else if(act==='friendRemove'){ apiCall('/api/friends/remove','POST',{username:t.dataset.u}).then(()=>{ showToast('👥 Friend remove ho gaya'); loadServerFriends(); }).catch(()=>{}); }
   else if(act==='openWeapons'){ closeModal(); renderWeapons(); document.getElementById('weaponsPanel').classList.remove('hidden'); }
 });
 
@@ -3353,18 +3385,27 @@ function backendURL(){
 }
 let authToken='';
 try{ authToken=localStorage.getItem('arenaToken')||''; }catch(e){}
+let authRefresh='';
+try{ authRefresh=localStorage.getItem('arenaRefresh')||''; }catch(e){}
 let authProfile=null;
 let wsock=null, wsReady=false;
 const online={active:false, matchId:null, youId:null, botFill:true, spectating:false, ended:false, pendingQueue:false, names:{}, lastSend:0};
 const remotes=new Map();
 function wsSendSafe(o){ if(wsock&&wsReady){ try{ wsock.send(JSON.stringify(o)); return true; }catch(e){} } return false; }
-async function apiCall(p, method, body){
+async function apiCall(p, method, body, _retried){
   const res=await fetch(backendURL()+p,{
     method:method||'GET',
     headers:Object.assign({'Content-Type':'application/json'}, authToken?{'Authorization':'Bearer '+authToken}:{}),
     body:body?JSON.stringify(body):undefined
   });
   let j={}; try{ j=await res.json(); }catch(e){}
+  if(res.status===401 && !_retried && authRefresh && backendURL()){
+    try{
+      const rr=await fetch(backendURL()+'/api/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:authRefresh})});
+      const rj=await rr.json().catch(()=>({}));
+      if(rr.ok&&rj.token){ authToken=rj.token; authRefresh=rj.refreshToken||authRefresh; try{localStorage.setItem('arenaToken',authToken);localStorage.setItem('arenaRefresh',authRefresh);}catch(e){} return apiCall(p,method,body,true); }
+    }catch(e){}
+  }
   if(!res.ok) throw j;
   return j;
 }
@@ -3409,18 +3450,30 @@ function renderAuth(){
       '<div style="margin:10px 0;color:#cfe9ff;font-size:14px">🪙 '+authProfile.gold+' &nbsp; 💎 '+authProfile.diamonds+' &nbsp; XP '+authProfile.xp+'</div>'+
       '<div style="color:#9fd8ff;font-size:13px">🎮 Matches: '+st.matches+' • 🏆 Wins: '+st.wins+' • 💀 Kills: '+st.kills+'</div>'+
       '<div style="color:#8fb8dd;font-size:12px;margin:8px 0">🌐 Server: '+(backendURL()||'—')+'<br>Yeh account server par save hai — ROADMAP: dusre device/browser se bhi yahi login chalega.</div>'+
-      '<button class="modePill" data-act="authLogout">🚪 LOGOUT</button></div>';
+      '<div id="serverFriends" style="text-align:left;margin-top:10px"></div><button class="modePill" data-act="authLogout">🚪 LOGOUT</button></div>';
   } else {
     body='<p style="color:#9fd8ff;font-size:13px">🌐 Asal online account banao — progress server par save hoga.</p>'+
       '<label style="font-size:13px;color:#cfe9ff">Server URL (backend)<input id="authServerUrl" placeholder="https://tumhara-server.onrender.com  ya  http://localhost:9000" value="'+backendURL()+'" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin:4px 0 10px;outline:none"></label>'+
       '<label style="font-size:13px;color:#cfe9ff">Username<input id="authUser" placeholder="3-16 letters/numbers" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin:4px 0 10px;outline:none"></label>'+
-      '<label style="font-size:13px;color:#cfe9ff">Password<input id="authPass" type="password" placeholder="kam az kam 6 characters" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin:4px 0 10px;outline:none"></label>'+
+      '<label style="font-size:13px;color:#cfe9ff">Password<input id="authPass" type="password" placeholder="8+ characters (letter + number)" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin:4px 0 10px;outline:none"></label>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="wpBadge start" style="border:none;cursor:pointer;font-family:inherit" data-act="authLogin">🔑 LOGIN</button>'+
       '<button class="wpBadge has" style="border:none;cursor:pointer;font-family:inherit" data-act="authRegister">✨ REGISTER (naya account)</button></div>'+
       '<div id="authStatus" style="margin-top:12px;font-size:13px;color:#ffd60a"></div>'+
       '<p style="color:#8fb8dd;font-size:12px;margin-top:10px">💡 Server URL khali chor do to game LOCAL mode me hi chalega (offline dost AI). Free server lagane ka tareeqa README me hai.</p>';
   }
   openModal('👤 ACCOUNT (ONLINE)',body);
+  if(authProfile) loadServerFriends();
+}
+function loadServerFriends(){
+  const el=document.getElementById('serverFriends'); if(!el) return;
+  Promise.all([apiCall('/api/friends','GET').catch(()=>({friends:[]})), apiCall('/api/friends/requests','GET').catch(()=>({requests:[]}))]).then(([fr,rq])=>{
+    let s='';
+    if(rq.requests&&rq.requests.length) s+='<h3 style="color:#fff;margin:14px 0 8px">✉️ Friend Requests</h3>'+rq.requests.map(r=>'<div class="wpRow"><span style="flex:1;font-size:14px;color:#eaf6ff">👤 '+r.fromUsername+'</span><button class="wpBadge start" style="border:none;cursor:pointer;font-family:inherit" data-act="friendAccept" data-id="'+r.id+'">✔ ACCEPT</button><button class="wpBadge lock" style="border:none;cursor:pointer;font-family:inherit" data-act="friendDecline" data-id="'+r.id+'">✖</button></div>').join('');
+    s+='<h3 style="color:#fff;margin:14px 0 8px">👥 Servers Friends (asal accounts)</h3>';
+    s+=(fr.friends&&fr.friends.length)? fr.friends.map(f=>'<div class="wpRow"><span style="flex:1;font-size:14px;color:#eaf6ff">'+(f.online?'🟢':'⚫')+' '+f.username+'</span><button class="wpBadge lock" style="border:none;cursor:pointer;font-family:inherit" data-act="friendRemove" data-u="'+f.username+'">REMOVE</button></div>').join('') : '<p style="color:#8fb8dd;font-size:13px">Abhi koi server friend nahi — username se add karo 👇</p>';
+    s+='<div style="display:flex;gap:8px;margin-top:10px"><input id="friendNameInput" placeholder="Username likho..." style="flex:1;padding:9px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;outline:none"><button class="wpBadge has" style="border:none;cursor:pointer;font-family:inherit" data-act="friendAdd">+ ADD</button></div>';
+    el.innerHTML=s;
+  });
 }
 async function doAuth(mode){
   const st=document.getElementById('authStatus');
@@ -3433,7 +3486,7 @@ async function doAuth(mode){
   try{
     const r=await apiCall(mode==='register'?'/api/register':'/api/login','POST',{username:user,password:pass});
     authToken=r.token;
-    try{ localStorage.setItem('arenaToken',authToken); }catch(e){}
+    try{ localStorage.setItem('arenaToken',authToken); if(r.refreshToken){authRefresh=r.refreshToken;localStorage.setItem('arenaRefresh',authRefresh);} }catch(e){}
     applyServerProfile(r.profile);
     showToast('✅ Login ho gaya! 🌐 ONLINE mode ready hai');
     beep(880,0.15,'square',0.05); setTimeout(()=>beep(1174,0.18,'square',0.05),110);
@@ -3444,8 +3497,10 @@ async function doAuth(mode){
   }
 }
 function doLogout(){
-  authToken=''; authProfile=null;
-  try{ localStorage.removeItem('arenaToken'); }catch(e){}
+  const _rt=authRefresh;
+  if(authToken&&backendURL()){ fetch(backendURL()+'/api/logout',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+authToken},body:JSON.stringify({refreshToken:_rt})}).catch(()=>{}); }
+  authToken=''; authRefresh=''; authProfile=null;
+  try{ localStorage.removeItem('arenaToken'); localStorage.removeItem('arenaRefresh'); }catch(e){}
   if(wsock){ try{wsock.close();}catch(e){} wsock=null; wsReady=false; }
   updateAccountPill();
   renderAuth();
@@ -3491,6 +3546,7 @@ function wsConnect(){
     if(m.t==='state'){ applyOnlineState(m); return; }
     if(m.t==='dmg'){ onOnlineDmg(m); return; }
     if(m.t==='death'){ onOnlineDeath(m); return; }
+    if(m.t==='chat'){ addChat(m.from+' 🌐', m.text, false, '#7bf1ff'); return; }
     if(m.t==='matchEnd'){ showOnlineEnd(m.results); return; }
   };
   wsock.onclose=()=>{
@@ -3579,7 +3635,9 @@ function applyOnlineSnapshot(m){
 function syncRemote(r,p){
   const dx=p.x-r.x, dy=p.y-r.y;
   r.phase=(r.phase||0)+Math.min(30,Math.hypot(dx,dy))*0.045;
-  r.x=p.x; r.y=p.y; r.angle=p.angle;
+  const _dx=p.x-r.x,_dy=p.y-r.y,_d=Math.hypot(_dx,_dy);
+  if(_d>260){ r.x=p.x; r.y=p.y; } else { r.x+=_dx*0.55; r.y+=_dy*0.55; }
+  r.angle=p.angle;
   if(p.hp!=null) r.hp=p.hp;
   if(p.maxhp) r.maxhp=p.maxhp;
   r.alive=p.alive!==false;
