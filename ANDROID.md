@@ -64,7 +64,8 @@ Everything server-side (accounts, inventory, matchmaking v1) already exists
 and would be reused unchanged.
 
 ## Acceptance checklist (spec §17) — honest status
-- [ ] Android APK installs/launches — *build via GitHub Actions (pinned Capacitor 9.2.1); result in AUDIT.md; device install test pending a physical phone*
+- [x] Android APK **built** — GitHub Actions run 51686272676 ✅, artifact `ARENA-debug-apk` (4,442,079 bytes)
+- [ ] APK installs/launches on a real device — *pending physical phone test (download artifact from the Actions run)*
 - [x] Browser version loads and plays (local + online modes)
 - [x] Both platforms can authenticate — *same accounts/API for all clients; browser verified, Android uses identical client*
 - [x] Same player account across clients (server profiles)
