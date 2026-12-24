@@ -18,14 +18,18 @@ jobs:
         with:
           node-version: 22
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses (SDK preinstalled on GitHub runner)
+        run: |
+          SDKMANAGER=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          if [ -x "$SDKMANAGER" ]; then yes | $SDKMANAGER --licenses >/dev/null 2>&1 || true; fi
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME" || true
 
       - name: Prepare web assets (same game as browser version)
         run: |
@@ -41,6 +45,7 @@ jobs:
 
       - name: Build debug APK
         run: |
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
