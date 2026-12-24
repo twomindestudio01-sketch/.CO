@@ -38,11 +38,28 @@ jobs:
 
       - name: Install Capacitor and generate Android project
         run: |
-          npm init -y
-          npm pkg set name=arena-app version=1.0.0
-          npm install @capacitor/core@9.2.1 @capacitor/cli@9.2.1 @capacitor/android@9.2.1 > /tmp/npm-install.log 2>&1 || { echo "::error::npm install FAILED%0A$(tail -25 /tmp/npm-install.log | sed 's/%/%25/g; s/:/%3A/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
-          npx cap add android > /tmp/cap-add.log 2>&1 || { echo "::error::cap add android FAILED%0A$(tail -25 /tmp/cap-add.log | sed 's/%/%25/g; s/:/%3A/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
-          npx cap sync android > /tmp/cap-sync.log 2>&1 || { echo "::error::cap sync FAILED%0A$(tail -25 /tmp/cap-sync.log | sed 's/%/%25/g; s/:/%3A/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          set +e
+          {
+            echo "## CI debug"
+            echo "node: $(node --version 2>&1) npm: $(npm --version 2>&1)"
+            echo "which node: $(which node) which npm: $(which npm) which npx: $(which npx)"
+            echo "ANDROID_HOME=$ANDROID_HOME CI=$CI"
+            ls -la
+          } >> "$GITHUB_STEP_SUMMARY"
+          npm init -y; echo "init_exit=$?" >> "$GITHUB_STEP_SUMMARY"
+          npm pkg set name=arena-app version=1.0.0; echo "pkg_exit=$?" >> "$GITHUB_STEP_SUMMARY"
+          npm install @capacitor/core@9.2.1 @capacitor/cli@9.2.1 @capacitor/android@9.2.1 > /tmp/npm-install.log 2>&1; echo "install_exit=$?" >> "$GITHUB_STEP_SUMMARY"
+          npx cap add android > /tmp/cap-add.log 2>&1; echo "add_exit=$?" >> "$GITHUB_STEP_SUMMARY"
+          npx cap sync android > /tmp/cap-sync.log 2>&1; echo "sync_exit=$?" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## logs (tails)"
+            echo '```text'
+            echo "--- npm install ---"; tail -20 /tmp/npm-install.log
+            echo "--- cap add ---"; tail -20 /tmp/cap-add.log
+            echo "--- cap sync ---"; tail -20 /tmp/cap-sync.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls android >/dev/null 2>&1 || { echo "::error::android project missing"; exit 1; }
 
       - name: Build debug APK
         run: |
