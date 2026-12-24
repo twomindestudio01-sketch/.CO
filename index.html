@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>NEON BATTLE ROYALE — Free Fire Style Lobby + 100 Players</title>
+<title>ARENA — Battle Royale (Local Prototype)</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{width:100%;height:100%;overflow:hidden;background:#070b14;font-family:Arial,Helvetica,sans-serif;color:#fff;user-select:none}
@@ -70,6 +70,7 @@
   #bigMapCanvas{width:min(94vw,74vh);height:auto;aspect-ratio:1/1;border:3px solid #ffd60a;border-radius:14px;background:#22402a;box-shadow:0 20px 60px rgba(0,0,0,.6)}
   #bigMapTitle{font-size:clamp(18px,4vw,28px);font-weight:900;letter-spacing:2px;color:#ffd60a}
   #bigMapHint{color:#9fd8ff;font-weight:700;font-size:14px;text-align:center}
+  #lobbyModal{position:fixed;inset:0;z-index:86;display:flex;align-items:center;justify-content:center;background:rgba(3,6,14,.74);padding:14px}
   #weaponsPanel{position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;background:rgba(3,6,14,.72);padding:14px}
   .wpCard{width:min(640px,96vw);max-height:90vh;overflow-y:auto;background:rgba(10,16,36,.97);border:1px solid rgba(255,214,10,.5);border-radius:18px;padding:18px}
   .wpCard h2{font-size:20px;letter-spacing:1px;margin-bottom:4px}
@@ -136,6 +137,7 @@
   .touchBtn{position:absolute;pointer-events:auto;touch-action:none;width:58px;height:58px;border-radius:50%;background:rgba(5,10,24,.65);border:2px solid rgba(255,255,255,.4);color:#fff;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:pointer}
   #btnReloadT{right:158px;bottom:112px}
   #btnJumpT{right:34px;bottom:232px}
+  #btnCrouchT{right:158px;bottom:196px}
   #btnPauseT{left:12px;top:64px;width:46px;height:46px;font-size:17px}
   .touchBtn:active{background:#ffd60a;color:#000}
 
@@ -180,6 +182,7 @@
 <!-- ================= LOBBY ================= -->
 <div id="menu">
   <div id="lobbyTop">
+    <div style="font-weight:900;font-size:26px;letter-spacing:3px;color:#fff;text-shadow:0 0 18px rgba(0,207,255,.85)">ARENA<span style="color:#ffd60a">.</span></div>
     <div class="profileChip">
       <canvas id="avatarCanvas" width="140" height="140"></canvas>
       <div>
@@ -192,6 +195,8 @@
       <div class="curr"><span class="g">🪙</span> <span id="goldCount">250</span></div>
       <div class="curr"><span class="d">💎</span> <span id="diamondCount">15</span></div>
       <div class="curr"><span class="r">🏅</span> <span id="rankLabel">BRONZE</span></div>
+      <button class="curr" id="notifBtn" style="cursor:pointer;font-family:inherit;color:#fff">🔔 <span id="notifCount" style="color:#ff4757">0</span></button>
+      <div class="curr" style="color:#7bf1ff">🧪 LOCAL PROTOTYPE</div>
     </div>
   </div>
 
@@ -207,6 +212,24 @@
       <button class="optBtn" id="gunCycleBtn">🔫 Gun Badlo <span class="optVal" id="opt-gun">-</span></button>
       <button class="optBtn" id="viewBtn">📷 Camera View <span class="optVal" id="opt-view">FRONT</span></button>
       <button class="optBtn" id="weaponsBtn">🎒 MERI GUNS (Collection)</button>
+      <h3 style="margin-top:14px">📂 MENU</h3>
+      <button class="optBtn" data-open="profile">👤 Profile & Stats</button>
+      <button class="optBtn" data-open="inventory">🎒 Inventory</button>
+      <button class="optBtn" data-open="store">🛒 Store (Cosmetics)</button>
+      <button class="optBtn" data-open="missions">🎯 Missions</button>
+      <button class="optBtn" data-open="settings">⚙️ Settings</button>
+      <h3 style="margin-top:14px">🧍 CHARACTER GHUMAO + EMOTES</h3>
+      <div style="display:flex;gap:6px">
+        <button class="optBtn" style="flex:1" id="rotL">◀ Ghumao</button>
+        <button class="optBtn" style="flex:1" id="rotR">Ghumao ▶</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        <button class="optBtn emoteBtn" data-emote="wave" style="flex:1">👋 Wave</button>
+        <button class="optBtn emoteBtn" data-emote="dance" style="flex:1">💃 Dance</button>
+        <button class="optBtn emoteBtn" data-emote="jump" style="flex:1">⬆️ Jump</button>
+        <button class="optBtn emoteBtn" data-emote="celebrate" style="flex:1">🎉 Party</button>
+      </div>
+      <div style="font-size:11px;color:#8fb8dd;margin-top:6px">💡 Character ko mouse se drag kar ke bhi ghuma sakte ho!</div>
       <h3 style="margin-top:14px">🎮 CONTROLS</h3>
       <div class="ctlList">
         <b>Camera:</b> TOP view (👁️ button = FRONT view)<br>
@@ -222,8 +245,9 @@
     <div id="stageWrap"><canvas id="lobbyCanvas" width="960" height="540"></canvas></div>
 
     <div class="sidePanel" id="rightPanel">
-      <h3>👥 DOST ONLINE (<span id="onlineCount">12,483</span> PLAYERS)</h3>
+      <h3>👥 PRACTICE DOST (LOCAL AI)</h3>
       <div id="friendsList"></div>
+      <div style="font-size:11px;color:#8fb8dd;margin-top:2px">ℹ️ Yeh practice dost (AI) hain. Asal online ke liye backend server chahiye — roadmap end me hai.<br><span id="partyInfo">🎉 Party: lobby me dost kharay hain</span></div>
       <h3>💬 LOBBY CHAT</h3>
       <div id="chatBox"></div>
       <div id="chatRow">
@@ -244,7 +268,8 @@
     </div>
     <div id="modePills">
       <button class="modePill sel" id="modeBR">🎯 CLASSIC BR</button>
-      <button class="modePill" id="modeSoon">⚔️ 4v4 CLASH</button>
+      <button class="modePill" id="modeTrain">🏋️ TRAINING</button>
+      <button class="modePill" id="modeCustom">🏠 CUSTOM ROOM</button>
     </div>
     <button id="playBtn">▶ START</button>
   </div>
@@ -255,6 +280,17 @@
   <div id="bigMapTitle">🗺️ BARI MAP</div>
   <canvas id="bigMapCanvas" width="960" height="960"></canvas>
   <div id="bigMapHint">🔴 Red dots = dushman • 🔵 Neela circle = Zone • 🟡 Peeli = Guns<br>M key / tap kar ke band karo</div>
+</div>
+
+<!-- Lobby panel modal (Profile/Inventory/Store/Missions/Settings) -->
+<div id="lobbyModal" class="hidden">
+  <div class="wpCard" style="width:min(720px,96vw)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 id="modalTitle" style="font-size:20px;letter-spacing:1px">PANEL</h2>
+      <button id="modalClose" class="touchBtn" style="position:static;width:40px;height:40px;font-size:17px;flex:none">✖</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
 </div>
 
 <!-- Weapons collection -->
@@ -305,6 +341,7 @@
   <div id="joyAim" class="joyBase hidden"><div class="joyKnob"></div></div>
   <div id="btnReloadT" class="touchBtn hidden">RELOAD</div>
   <div id="btnJumpT" class="touchBtn hidden">JUMP</div>
+  <div id="btnCrouchT" class="touchBtn hidden">CROUCH</div>
 </div>
 
 <!-- ================= PAUSE ================= -->
@@ -400,11 +437,19 @@ const LEVELS = [
   {name:"Death Island",  skill:1.0,  botDmg:1.3,  zoneWait:14, xpMult:3.2, botSpeed:1.1},
 ];
 let selectedLevel = 0;
+let matchMode = 'classic'; // classic | training | custom
+let customBots = 99;
+let matchTotal = 100;
 
 /* ---------------- PROFILE ---------------- */
 let profile = {xp:0, name:"PlayerOne", gold:250, diamonds:15, startGun:0, view:"top", v2topDefault:false,
   outfit:{shirt:0,pants:2,skin:1,hairC:0,hairS:0,shoes:0,backpack:2},
-  ownedGuns:[true,false,false,false,false,false,false,false]};
+  ownedGuns:[true,false,false,false,false,false,false,false],
+  stats:{matches:0,wins:0,kills:0,dmg:0,best:0}, history:[],
+  ownedPresets:['default'], activePreset:'default',
+  ownedSkins:['default'], gunSkin:'default',
+  graphics:'med', sound:true, sens:1, notifs:[], notifSeen:0,
+  missionsDaily:null, missionsWeekly:null};
 try{
   const saved = JSON.parse(localStorage.getItem('neonBR_profile2')||'null');
   if(saved){
@@ -413,6 +458,7 @@ try{
     profile.diamonds = (typeof saved.diamonds==='number')?saved.diamonds:15;
     profile.startGun = saved.startGun||0;
     if(saved.view==='top'||saved.view==='front') profile.view=saved.view;
+    ['stats','history','ownedPresets','activePreset','ownedSkins','gunSkin','graphics','sound','sens','notifs','notifSeen','missionsDaily','missionsWeekly'].forEach(k=>{ if(saved[k]!==undefined) profile[k]=saved[k]; });
     if(saved.outfit) profile.outfit = Object.assign(profile.outfit, saved.outfit);
     if(Array.isArray(saved.ownedGuns)) profile.ownedGuns = saved.ownedGuns.slice(0,8).concat([false,false,false,false,false,false,false,false]).slice(0,8);
   } else {
@@ -423,6 +469,17 @@ try{
 if(!profile.ownedGuns[profile.startGun]) profile.startGun = 0;
 if(profile.view!=='top'&&profile.view!=='front') profile.view='top';
 if(!profile.v2topDefault){ profile.view='top'; profile.v2topDefault=true; saveProfile(); }
+profile.stats = profile.stats||{matches:0,wins:0,kills:0,dmg:0,best:0};
+profile.history = Array.isArray(profile.history)?profile.history:[];
+profile.ownedPresets = (Array.isArray(profile.ownedPresets)&&profile.ownedPresets.length)?profile.ownedPresets:['default'];
+profile.activePreset = profile.activePreset||'default';
+profile.ownedSkins = (Array.isArray(profile.ownedSkins)&&profile.ownedSkins.length)?profile.ownedSkins:['default'];
+profile.gunSkin = profile.gunSkin||'default';
+profile.graphics = ['low','med','high'].includes(profile.graphics)?profile.graphics:'med';
+if(profile.sound===undefined) profile.sound=true;
+profile.sens = (typeof profile.sens==='number'&&profile.sens>0)?profile.sens:1;
+profile.notifs = Array.isArray(profile.notifs)?profile.notifs:[];
+profile.notifSeen = profile.notifSeen||0;
 function saveProfile(){ try{ localStorage.setItem('neonBR_profile2', JSON.stringify(profile)); }catch(e){} }
 const playerLevel = ()=> Math.floor(profile.xp/500)+1;
 function rankOf(lvl){ return lvl>=40?"HEROIC 🏆":lvl>=28?"DIAMOND 💎":lvl>=18?"PLATINUM 🔷":lvl>=10?"GOLD 🥇":lvl>=5?"SILVER 🥈":"BRONZE 🥉"; }
@@ -434,6 +491,8 @@ function refreshProfileUI(){
   document.getElementById('goldCount').textContent = profile.gold.toLocaleString('en-US');
   document.getElementById('diamondCount').textContent = profile.diamonds;
   document.getElementById('rankLabel').textContent = rankOf(lvl);
+  const nb=document.getElementById('notifCount');
+  if(nb) nb.textContent=Math.max(0,(profile.notifs||[]).length-(profile.notifSeen||0));
   const o = profile.outfit;
   const setV=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
   setV('opt-shirt', SHIRTS[o.shirt%SHIRTS.length][1]);
@@ -468,10 +527,8 @@ const FRIENDS = [
   {name:"Zain YT", lvl:8, status:"off", outfit:randomOutfitIdx()},
   {name:"Fatima Z", lvl:15, status:"match", outfit:randomOutfitIdx()},
 ];
-const LOBBY_NPCS = [
-  {f:0, x:196, s:0.92},
-  {f:1, x:752, s:0.92},
-];
+const PARTY_SPOTS = [{x:172,s:0.92},{x:788,s:0.92},{x:316,s:0.84}];
+let partyMembers = [0,1]; // lobby stage par kharay practice dost
 const NPC_PHRASES = ["Ready ho bro? 🔥","Rush karte hain!","Headshot challenge lagao 😎","Mujhe AWM chahiye 🎯","Aaj BOOYAH pakka! 🏆","Net slow hai yar 😅","Custom room banao na","Main sniper hun 🔭","2 match aur khelte hain","Death Island rush! 💀"];
 const CHAT_PHRASES = [
   ["Ali OP","yr lobby me aa gaya hun 🔥"],["Ayesha Queen","valo custom lagao na"],["Hassan99","abhi headshot mila! 😎"],
@@ -485,6 +542,7 @@ const CHAT_PHRASES = [
 let audioCtx = null, lastSnd = 0;
 function ensureAudio(){ if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(audioCtx && audioCtx.state==='suspended') audioCtx.resume(); }
 function beep(freq, dur, type, vol){
+  if(profile.sound===false) return;
   if(!audioCtx) return;
   const now = performance.now(); if(now-lastSnd<35) return; lastSnd = now;
   try{
@@ -505,6 +563,7 @@ let bots = [];
 let bullets = [];
 let particles = [];
 let floaters = [];
+let frameNo = 0;
 let pickups = [];
 let obstacles = [];
 let decors = [];
@@ -512,7 +571,7 @@ let houses = [];
 let houseCharRects = [];
 let zone = null;
 let drop = null;
-let matchStats = {kills:0, dmg:0, xp:0, gold:0};
+let matchStats = {kills:0, dmg:0, xp:0, gold:0, looted:0};
 let cam = {x:0,y:0};
 let shake = 0;
 let timeNow = 0;
@@ -712,13 +771,13 @@ function makePlayer(name){
     angle:0, speed:262, alive:true, falling:true, isPlayer:true, color:"#00cfff",
     outfit: resolveOutfit(profile.outfit),
     gun: profile.startGun, owned: profile.ownedGuns.slice(),
-    reloading:0, fireCd:0, hurtT:0, walkPhase:0, zoneTick:0, lastShotBy:null, vx:0, vy:0};
+    reloading:0, fireCd:0, hurtT:0, walkPhase:0, zoneTick:0, lastShotBy:null, vx:0, vy:0, crouch:false};
 }
-function makeBots(level){
+function makeBots(level,count){
   const L = LEVELS[level];
-  const names = makeNames(99);
+  const names = makeNames(count);
   const arr = [];
-  for(let i=0;i<99;i++){
+  for(let i=0;i<count;i++){
     const a = rand(0,TAU), d = rand(300, WORLD*0.6);
     let x = clamp(WORLD/2 + Math.cos(a)*d, 90, WORLD-90);
     let y = clamp(WORLD/2 + Math.sin(a)*d, 90, WORLD-90);
@@ -779,9 +838,9 @@ function shoot(p, aimAngle){
   for(let i=0;i<g.pellets;i++){
     const a = aimAngle + rand(-g.spread, g.spread);
     bullets.push({x:sx, y:sy, vx:Math.cos(a)*g.speed, vy:Math.sin(a)*g.speed,
-      life: g.range/g.speed, dmg:g.dmg, owner:p.id, col:g.col, gun:p.gun});
+      life: g.range/g.speed, dmg:g.dmg, owner:p.id, col:(p.isPlayer&&profile.gunSkin&&profile.gunSkin!=='default')?gunSkinCol():g.col, gun:p.gun});
   }
-  for(let i=0;i<3;i++)
+  for(let i=0;i<gfxParticles(3);i++)
     particles.push({x:sx,y:sy,vx:rand(-70,70)+Math.cos(aimAngle)*160, vy:rand(-70,70)+Math.sin(aimAngle)*160, life:rand(.08,.18), t:0, col:g.col, r:rand(2,4)});
   if(p.isPlayer){
     shake = Math.min(shake + (p.gun===4?7 : p.gun===3?5 : 1.4), 10);
@@ -793,6 +852,7 @@ function shoot(p, aimAngle){
 }
 function damage(target, dmg, attacker, gunIdx){
   if(!target.alive || target.falling) return;
+  if(target.invulnUntil && timeNow<target.invulnUntil) return;
   let d = dmg;
   if(target.shield>0){
     const absorbed = Math.min(target.shield, d*0.7);
@@ -818,7 +878,7 @@ function damage(target, dmg, attacker, gunIdx){
 }
 function kill(victim, attacker, gunIdx){
   victim.alive = false; victim.hp = 0;
-  for(let i=0;i<26;i++)
+  for(let i=0;i<gfxParticles(26);i++)
     particles.push({x:victim.x,y:victim.y,vx:rand(-260,260),vy:rand(-260,260),life:rand(.3,.8),t:0,col:victim.outfit.shirt,r:rand(2,5)});
   const an = attacker ? attacker.name : 'ZONE';
   const gn = (gunIdx!==undefined && gunIdx!==null) ? GUNS[gunIdx].name : '';
@@ -829,7 +889,10 @@ function kill(victim, attacker, gunIdx){
     document.getElementById('killCount').textContent = matchStats.kills;
     beep(880,0.12,'square',0.05); setTimeout(()=>beep(1320,0.14,'square',0.05),90);
   }
-  if(victim.isPlayer){ endMatch(false); }
+  if(victim.isPlayer){
+    if(matchMode==='training'){ respawnPlayer(); }
+    else endMatch(false);
+  }
   else if(aliveCount()===1 && player.alive && drop && drop.mode==='landed'){ endMatch(true); }
 }
 
@@ -1088,7 +1151,8 @@ function updatePlayer(dt){
   }
   const front = (viewMode==='front');
   let mvx=0, mvy=0;
-  const sprint = (keys['ShiftLeft']||keys['ShiftRight']) ? 1.32 : 1;
+  const sprint = ((keys['ShiftLeft']||keys['ShiftRight']) ? 1.32 : 1) * (p.crouch?0.55:1);
+  p.r = p.crouch?16:20;
   if(front){
     let fwd=0, rgt=0;
     if(keys['KeyW']||keys['ArrowUp']) fwd+=1;
@@ -1118,7 +1182,7 @@ function updatePlayer(dt){
   if(front){
     // FRONT camera: mouse left/right ghumane se camera turn hota hai
     if(!isTouch){
-      p.angle += mouseDXAcc*0.0045;
+      p.angle += mouseDXAcc*0.0045*(profile.sens||1);
       mouseDXAcc=0;
     } else if(joyAimVec.x||joyAimVec.y){
       p.angle += joyAimVec.x*3.0*dt;
@@ -1169,6 +1233,7 @@ function updatePlayer(dt){
       if(pk.kind==='gun'){
         if(!p.owned[pk.gun]){
           p.owned[pk.gun]=true; gunAmmo[pk.gun]=GUNS[pk.gun].mag;
+          matchStats.looted++;
           profile.ownedGuns[pk.gun]=true; saveProfile();
           pk.taken=true;
           showBanner(GUNS[pk.gun].icon+' '+GUNS[pk.gun].name+' MIL GAYI! 🎒');
@@ -1186,7 +1251,7 @@ function updatePlayer(dt){
 
 /* ---------------- BULLETS / PARTICLES ---------------- */
 function spark(b,col){
-  for(let i=0;i<3;i++)
+  for(let i=0;i<gfxParticles(3);i++)
     particles.push({x:b.x,y:b.y,vx:rand(-120,120),vy:rand(-120,120),life:rand(.1,.25),t:0,col:col,r:rand(1.5,3)});
 }
 function updateBullets(dt){
@@ -1321,8 +1386,7 @@ function drawObstacles(){
   for(const o of obstacles){
     if(o.x<cam.x-o.r-90||o.x>cam.x+W+o.r+90||o.y<cam.y-o.r-90||o.y>cam.y+H+o.r+90) continue;
     ctx.save(); ctx.translate(o.x,o.y);
-    ctx.fillStyle='rgba(0,0,0,0.3)';
-    ctx.beginPath(); ctx.ellipse(6,o.r*0.55,o.r*1.05,o.r*0.5,0,0,TAU); ctx.fill();
+    if(profile.graphics!=='low'){ ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(6,o.r*0.55,o.r*1.05,o.r*0.5,0,0,TAU); ctx.fill(); }
     if(o.type==='tree'){
       ctx.fillStyle='#6b4423';
       ctx.fillRect(-5,0,10,o.r*0.6);
@@ -1382,6 +1446,7 @@ function drawCharacter(e){
   if(e.x<cam.x-90||e.x>cam.x+W+90||e.y<cam.y-90||e.y>cam.y+H+90) return;
   const o=e.outfit;
   ctx.save(); ctx.translate(e.x,e.y);
+  if(e.crouch) ctx.scale(0.88,0.82);
   // shadow
   ctx.fillStyle='rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(3,e.r*0.75,e.r*1.05,e.r*0.45,0,0,TAU); ctx.fill();
@@ -1420,7 +1485,7 @@ function drawCharacter(e){
   ctx.fillRect(11,-3,gl,6);
   if(e.gun===4) ctx.fillRect(16,-6,10,3);
   if(e.gun===3) ctx.fillRect(11+gl-8,-5,8,10);
-  ctx.fillStyle=GUNS[e.gun].col;
+  ctx.fillStyle=(e.isPlayer&&profile.gunSkin&&profile.gunSkin!=='default')?gunSkinCol():GUNS[e.gun].col;
   ctx.fillRect(11+gl-6,-3,6,6);
   // head
   ctx.fillStyle=o.skin;
@@ -1621,7 +1686,8 @@ function renderTop(){
   drawPlaneAndChute();
   drawZone();
   ctx.restore();
-  drawMinimap();
+  frameNo++;
+  if(profile.graphics!=='low'||frameNo%3===0) drawMinimap();
 }
 
 /* ---------------- FRONT HUMAN (lobby) ---------------- */
@@ -1704,8 +1770,33 @@ function drawHumanFront(c,cx,gy,s,o,opt){
     c.fillRect(cx-14*s,shY+27*s,28*s,4*s);
     c.fillRect(cx-14*s,shY+38*s,28*s,3*s);
   }
-  // arms
-  if(gun>=0){
+  // arms (+ emotes)
+  if(opt.emote==='wave'){
+    const wv=Math.sin((opt.phase||0)*10)*10*s;
+    c.strokeStyle=o.shirt; c.lineWidth=10*s;
+    c.beginPath(); c.moveTo(cx-18*s,shY+7*s); c.lineTo(cx-23*s,hipY+4*s); c.stroke();
+    c.strokeStyle=o.skin; c.lineWidth=8*s;
+    c.beginPath(); c.moveTo(cx-23*s,hipY+4*s); c.lineTo(cx-25*s,hipY+16*s); c.stroke();
+    c.strokeStyle=o.shirt;
+    c.beginPath(); c.moveTo(cx+18*s,shY+7*s); c.lineTo(cx+27*s,shY-16*s); c.stroke();
+    c.strokeStyle=o.skin;
+    c.beginPath(); c.moveTo(cx+27*s,shY-16*s); c.lineTo(cx+30*s+wv,shY-34*s); c.stroke();
+  } else if(opt.emote==='celebrate'){
+    c.strokeStyle=o.shirt; c.lineWidth=10*s;
+    c.beginPath(); c.moveTo(cx-18*s,shY+7*s); c.lineTo(cx-28*s,shY-22*s); c.stroke();
+    c.beginPath(); c.moveTo(cx+18*s,shY+7*s); c.lineTo(cx+28*s,shY-22*s); c.stroke();
+    c.strokeStyle=o.skin; c.lineWidth=8*s;
+    c.beginPath(); c.moveTo(cx-28*s,shY-22*s); c.lineTo(cx-30*s,shY-38*s); c.stroke();
+    c.beginPath(); c.moveTo(cx+28*s,shY-22*s); c.lineTo(cx+30*s,shY-38*s); c.stroke();
+  } else if(opt.emote==='dance'){
+    const sw=Math.sin(opt.walk||0)*14*s;
+    c.strokeStyle=o.shirt; c.lineWidth=10*s;
+    c.beginPath(); c.moveTo(cx-18*s,shY+7*s); c.lineTo(cx-24*s,shY+26*s+sw); c.stroke();
+    c.beginPath(); c.moveTo(cx+18*s,shY+7*s); c.lineTo(cx+24*s,shY+26*s-sw); c.stroke();
+    c.strokeStyle=o.skin; c.lineWidth=8*s;
+    c.beginPath(); c.moveTo(cx-24*s,shY+26*s+sw); c.lineTo(cx-22*s,hipY+6*s+sw); c.stroke();
+    c.beginPath(); c.moveTo(cx+24*s,shY+26*s-sw); c.lineTo(cx+22*s,hipY+6*s-sw); c.stroke();
+  } else if(gun>=0){
     const gx=cx+2*s, gy2=hipY+17*s;
     c.strokeStyle=o.shirt; c.lineWidth=10*s;
     c.beginPath(); c.moveTo(cx-18*s,shY+7*s); c.lineTo(cx-13*s,gy2+7*s); c.stroke();
@@ -1749,6 +1840,48 @@ function drawHumanFront(c,cx,gy,s,o,opt){
   c.restore();
 }
 
+function drawHumanSide(c,cx,gy,s,o,flip,opt){
+  opt=opt||{};
+  const walk=opt.walk||0, gun=(opt.gun!==undefined?opt.gun:-1);
+  const step=Math.sin(walk)*14*s;
+  const hipY=gy-54*s, shY=gy-94*s, headCY=gy-112*s, headR=17*s;
+  c.save();
+  if(flip){ c.translate(cx*2,0); c.scale(-1,1); }
+  c.lineCap='round';
+  c.strokeStyle=o.pants; c.lineWidth=13*s;
+  c.beginPath(); c.moveTo(cx-2*s,hipY); c.lineTo(cx-14*s+step,gy-9*s); c.stroke();
+  c.beginPath(); c.moveTo(cx+3*s,hipY); c.lineTo(cx+15*s-step,gy-9*s); c.stroke();
+  c.fillStyle=o.shoes;
+  c.beginPath(); c.ellipse(cx-15*s+step,gy-4*s,11*s,6*s,0,0,TAU); c.fill();
+  c.beginPath(); c.ellipse(cx+16*s-step,gy-4*s,11*s,6*s,0,0,TAU); c.fill();
+  c.fillStyle=o.shirt;
+  c.beginPath();
+  c.moveTo(cx-13*s,shY+4*s); c.lineTo(cx+17*s,shY); c.lineTo(cx+13*s,hipY+7*s); c.lineTo(cx-12*s,hipY+7*s);
+  c.closePath(); c.fill();
+  c.fillStyle=o.backpack;
+  rr(c,cx-16*s,shY+14*s,15*s,28*s,6*s); c.fill();
+  if(gun>=0 && !opt.emote){
+    c.strokeStyle=o.shirt; c.lineWidth=10*s;
+    c.beginPath(); c.moveTo(cx+8*s,shY+10*s); c.lineTo(cx+22*s,hipY+14*s); c.stroke();
+    c.strokeStyle=o.skin; c.lineWidth=8*s;
+    c.beginPath(); c.moveTo(cx+22*s,hipY+14*s); c.lineTo(cx+30*s,hipY+12*s); c.stroke();
+    drawGunFront(c,cx+34*s,hipY+12*s,s,gun);
+  } else {
+    c.strokeStyle=o.shirt; c.lineWidth=10*s;
+    c.beginPath(); c.moveTo(cx+8*s,shY+10*s); c.lineTo(cx+14*s,hipY+2*s); c.stroke();
+    c.strokeStyle=o.skin; c.lineWidth=8*s;
+    c.beginPath(); c.moveTo(cx+14*s,hipY+2*s); c.lineTo(cx+17*s,hipY+16*s); c.stroke();
+  }
+  c.fillStyle=o.skin;
+  c.beginPath(); c.arc(cx+3*s,headCY,headR,0,TAU); c.fill();
+  c.beginPath(); c.arc(cx+3*s+headR*0.95,headCY+3*s,4*s,0,TAU); c.fill();
+  c.fillStyle=o.hair;
+  c.beginPath(); c.arc(cx+3*s,headCY,headR,Math.PI*0.55,Math.PI*1.5); c.fill();
+  if(o.hairStyle===1){ c.beginPath(); c.ellipse(cx+12*s,headCY-headR*0.5,12*s,4.5*s,0,0,TAU); c.fill(); }
+  if(o.hairStyle===5){ c.beginPath(); c.arc(cx-8*s,headCY-headR-2*s,7*s,0,TAU); c.fill(); }
+  if(!opt.blink){ c.fillStyle='#222'; c.beginPath(); c.arc(cx+10*s,headCY,2*s,0,TAU); c.fill(); }
+  c.restore();
+}
 /* ---------------- LOBBY SCENE ---------------- */
 const lobbyCtx = document.getElementById('lobbyCanvas').getContext('2d');
 const avatarCtx = document.getElementById('avatarCanvas').getContext('2d');
@@ -1756,6 +1889,7 @@ const LOBBY_HOUSES=[{x:60,w:150,h:86,roof:'#b23a48'},{x:250,w:120,h:70,roof:'#45
 const LOBBY_TREES=[120,330,540,690,880];
 const CLOUDS=[{x:80,y:56,s:1},{x:420,y:36,s:0.7},{x:720,y:70,s:1.3},{x:180,y:110,s:0.55}];
 let bubble={who:-1,text:'',until:0}, nextBubbleAt=2.5;
+let lobbyRot=0, emoteState={name:'',start:0,dur:0};
 function drawNamePill(c,x,y,text,sub,col){
   c.save();
   c.font='bold 17px Arial'; c.textAlign='center';
@@ -1835,29 +1969,43 @@ function drawLobby(dt){
   const blink = (lobbyTime%3.4)<0.12;
   // shadows
   const shadow=(x,rx)=>{ c.fillStyle='rgba(0,0,0,0.28)'; c.beginPath(); c.ellipse(x,groundY+8,rx,10,0,0,TAU); c.fill(); };
-  shadow(480,64); shadow(196,44); shadow(752,44);
+  shadow(480,66); for(const sp2 of PARTY_SPOTS) shadow(sp2.x,44);
   // NPCs
-  for(const npc of LOBBY_NPCS){
-    const f=FRIENDS[npc.f];
+  partyMembers.forEach((fi,pi)=>{
+    const f=FRIENDS[fi];
+    const spot=PARTY_SPOTS[pi];
+    if(!f||!spot) return;
     const o=resolveOutfit(f.outfit);
-    const bobY=Math.sin(lobbyTime*2+npc.f*2)*3;
-    drawHumanFront(c,npc.x,groundY+bobY,npc.s,o,{gun:-1,phase:lobbyTime*2+npc.f,blink:(lobbyTime+npc.f)%4<0.12});
-    drawNamePill(c,npc.x,groundY-208*npc.s-40,f.name,'LV '+f.lvl,'#ffffff');
-  }
-  // main player (center, bigger, with gun)
+    const bobY=Math.sin(lobbyTime*2+fi*2)*3;
+    drawHumanFront(c,spot.x,groundY+bobY,spot.s,o,{gun:-1,phase:lobbyTime*2+fi,blink:(lobbyTime+fi)%4<0.12});
+    drawNamePill(c,spot.x,groundY-208*spot.s-40,f.name,'LV '+f.lvl,'#ffffff');
+  });
+  // main player (center, bigger, with gun) + rotation + emotes
   const po=resolveOutfit(profile.outfit);
   const bobP=Math.sin(lobbyTime*2.2)*3.5;
-  drawHumanFront(c,480,groundY+bobP,1.28,po,{gun:profile.startGun,phase:lobbyTime*2.2,blink:blink});
+  const emoteActive = emoteState.name && (lobbyTime-emoteState.start<emoteState.dur);
+  const emote = emoteActive?emoteState.name:'';
+  let pX=480, pGY=groundY+bobP;
+  if(emote==='dance') pX+=Math.sin(lobbyTime*9)*10;
+  if(emote==='jump'){ const jp=(lobbyTime-emoteState.start)/emoteState.dur; pGY-=Math.sin(clamp(jp,0,1)*Math.PI)*46; }
+  const rot=((lobbyRot%TAU)+TAU)%TAU;
+  const pOpts={gun:profile.startGun,phase:lobbyTime*2.2,blink:blink,emote:emote,walk:emote==='dance'?lobbyTime*10:Math.sin(lobbyTime*2.2)*0.4};
+  if(rot<Math.PI/4||rot>TAU-Math.PI/4) drawHumanFront(c,pX,pGY,1.28,po,pOpts);
+  else if(rot<Math.PI*0.75) drawHumanSide(c,pX,pGY,1.28,po,false,pOpts);
+  else if(rot<Math.PI*1.25) drawHumanFront(c,pX,pGY,1.28,po,Object.assign({},pOpts,{back:true}));
+  else drawHumanSide(c,pX,pGY,1.28,po,true,pOpts);
   drawNamePill(c,480,groundY-208*1.28-46,profile.name,'⭐ LV '+playerLevel()+' • '+rankOf(playerLevel()),'#7df9ff');
   // speech bubble rotation
   if(lobbyTime>nextBubbleAt){
-    const idx=(Math.random()*LOBBY_NPCS.length)|0;
-    bubble={who:idx,text:pick(NPC_PHRASES),until:lobbyTime+3.6};
+    if(partyMembers.length){
+      const idx=(Math.random()*partyMembers.length)|0;
+      bubble={who:idx,text:pick(NPC_PHRASES),until:lobbyTime+3.6};
+    } else bubble={who:-1,text:'',until:0};
     nextBubbleAt=lobbyTime+rand(4,7.5);
   }
-  if(bubble.who>=0 && lobbyTime<bubble.until){
-    const npc=LOBBY_NPCS[bubble.who];
-    drawBubble(c,npc.x,groundY-208*npc.s-52,bubble.text);
+  if(bubble.who>=0 && bubble.who<partyMembers.length && lobbyTime<bubble.until){
+    const sp2=PARTY_SPOTS[bubble.who];
+    drawBubble(c,sp2.x,groundY-208*sp2.s-52,bubble.text);
   }
   // avatar (top-left chip)
   const ac=avatarCtx;
@@ -2051,7 +2199,7 @@ function drawBotFront(b){
 function drawPlayerFront(){
   const o=player.outfit;
   const moving=Math.hypot(player.vx||0,player.vy||0)>10;
-  const s=(H*0.36)/124;
+  const s=(H*0.36)/124*(player.crouch?0.78:1);
   const gy=H+8+(moving?Math.abs(Math.sin(player.walkPhase))*5:0);
   let lean=0;
   if(keys['KeyD']) lean+=9;
@@ -2364,12 +2512,13 @@ function startMatch(){
   genWorld(selectedLevel);
   gunAmmo = GUNS.map(g=>g.mag);
   player = makePlayer(profile.name);
-  bots = makeBots(selectedLevel);
+  matchTotal = (matchMode==='training'?12:(matchMode==='custom'?customBots:99))+1;
+  bots = makeBots(selectedLevel, matchTotal-1);
   bullets = []; particles = []; floaters = [];
   zone = makeZone(selectedLevel);
   drop = makeDrop();
   player.x=drop.planeX; player.y=drop.planeY; player.falling=true;
-  matchStats = {kills:0, dmg:0, xp:0, gold:0};
+  matchStats = {kills:0, dmg:0, xp:0, gold:0, looted:0};
   matchTimer = 0;
   cam.x = clamp(player.x - W/2, 0, Math.max(0,WORLD-W));
   cam.y = clamp(player.y - H/2, 0, Math.max(0,WORLD-H));
@@ -2381,7 +2530,7 @@ function startMatch(){
   document.getElementById('dropBtn').classList.remove('hidden');
   if(isTouch) showTouchUI(true);
   document.getElementById('playerNameHud').textContent = profile.name;
-  document.getElementById('hudLevel').textContent = 'LV '+(selectedLevel+1);
+  document.getElementById('hudLevel').textContent = 'LV '+(selectedLevel+1)+(matchMode==='training'?' • TRAINING':matchMode==='custom'?' • CUSTOM':'');
   document.getElementById('killCount').textContent = '0';
   document.getElementById('killfeed').innerHTML='';
   document.getElementById('reloadMsg').classList.add('hidden');
@@ -2393,18 +2542,39 @@ function startMatch(){
   showBanner('LEVEL '+(selectedLevel+1)+' — ' + LEVELS[selectedLevel].name.toUpperCase() + '!');
   beep(523,0.12,'square',0.05);
 }
+function respawnPlayer(){
+  player.hp=player.maxhp; player.shield=0; player.reloading=0; player.crouch=false;
+  const cx=zone?zone.x:WORLD/2, cy=zone?zone.y:WORLD/2;
+  player.x=clamp(cx+rand(-320,320),120,WORLD-120);
+  player.y=clamp(cy+rand(-320,320),120,WORLD-120);
+  nudgeOut(player); player.falling=false;
+  player.invulnUntil=timeNow+2.5;
+  gunAmmo[player.gun]=GUNS[player.gun].mag;
+  showBanner('♻️ RESPAWN! +100 HP');
+  beep(660,0.12,'square',0.05); setTimeout(()=>beep(880,0.14,'square',0.05),110);
+}
 function endMatch(won){
   if(state!=='playing') return;
   state = 'over';
   document.getElementById('dropBtn').classList.add('hidden');
   const alive = aliveCount();
   const placement = won ? 1 : Math.max(2, alive+1);
-  const surviveXp = Math.round((101-placement)*0.6);
-  const xpGain = Math.round((matchStats.kills*25 + surviveXp + (won?150:0)) * LEVELS[selectedLevel].xpMult);
-  const goldGain = matchStats.kills*15 + Math.max(0,(100-placement))*2 + (won?120:0);
+  const surviveXp = Math.round(((matchTotal||100)-placement)*0.6);
+  const xpGain = Math.round((matchStats.kills*25 + surviveXp + (won?150:0)) * LEVELS[selectedLevel].xpMult * (matchMode==='training'?0.3:1));
+  const goldGain = Math.round((matchStats.kills*15 + Math.max(0,((matchTotal||100)-placement))*2 + (won?120:0)) * (matchMode==='training'?0.3:1));
   const diaGain = won?5:(matchStats.kills>=5?1:0);
   matchStats.xp = xpGain; matchStats.gold = goldGain;
   profile.xp += xpGain; profile.gold += goldGain; profile.diamonds += diaGain;
+  if(matchMode!=='training'){
+    profile.stats.matches++; profile.stats.kills+=matchStats.kills; profile.stats.dmg+=matchStats.dmg;
+    if(won) profile.stats.wins++;
+    if(!profile.stats.best||placement<profile.stats.best) profile.stats.best=placement;
+    profile.history.unshift({place:placement,kills:matchStats.kills,map:LEVELS[selectedLevel].name,mode:matchMode,date:new Date().toLocaleDateString('en-GB')});
+    profile.history=profile.history.slice(0,8);
+  }
+  missionAdd('play',1); missionAdd('kills',matchStats.kills); missionAdd('dmg',matchStats.dmg); missionAdd('loot',matchStats.looted||0);
+  if(won) missionAdd('win',1);
+  if(placement<=10) missionAdd('place3',1);
   saveProfile(); refreshProfileUI();
 
   const title = document.getElementById('endTitle');
@@ -2492,6 +2662,7 @@ addEventListener('keydown', (e)=>{
       if(drop && drop.mode==='plane') eject();
       else if(player && !paused && drop && drop.mode==='landed') dash();
     }
+    else if(e.code==='KeyC'){ player.crouch=!player.crouch; beep(400,0.06,'square',0.03); }
     else if(e.code==='KeyR') startReload(player);
     const num = parseInt(e.key);
     if(num>=1 && num<=8 && player.owned[num-1]) switchGun(num-1);
@@ -2534,7 +2705,7 @@ addEventListener('mouseup', ()=>{ mouse.down=false; });
 
 /* ---------------- INPUT: TOUCH ---------------- */
 function showTouchUI(on){
-  ['joyMove','joyAim','btnReloadT','btnJumpT'].forEach(id=>{
+  ['joyMove','joyAim','btnReloadT','btnJumpT','btnCrouchT'].forEach(id=>{
     document.getElementById(id).classList.toggle('hidden', !on);
   });
 }
@@ -2572,6 +2743,14 @@ document.getElementById('btnJumpT').addEventListener('pointerdown', e=>{
   if(drop && drop.mode==='plane'){ eject(); return; }
   dash();
 });
+document.getElementById('btnCrouchT').addEventListener('pointerdown', e=>{
+  e.preventDefault();
+  if(state!=='playing'||!player) return;
+  player.crouch=!player.crouch;
+  e.currentTarget.style.background = player.crouch?'#ffd60a':'';
+  e.currentTarget.style.color = player.crouch?'#000':'';
+  beep(400,0.06,'square',0.03);
+});
 document.getElementById('btnPauseT').addEventListener('click', ()=>togglePause());
 
 /* ---------------- PAUSE ---------------- */
@@ -2603,8 +2782,19 @@ function renderFriends(){
     row.addEventListener('click',()=>{
       ensureAudio();
       if(f.status==='off'){ showToast('😴 '+f.name+' offline hai — baad me aayega'); return; }
-      addChat(f.name,'Invite mila! Aa raha hun bro 🎮',false,'#7bf1ff');
-      showToast('📨 '+f.name+' ko invite bheja — dost lobby me aa gaya!');
+      const at=partyMembers.indexOf(i);
+      if(at>=0){
+        partyMembers.splice(at,1);
+        addChat(f.name,'party se nikal gaya, baad me milte hain 👋',false,'#7bf1ff');
+        showToast('👋 '+f.name+' party se nikla');
+      } else {
+        if(partyMembers.length>=3){ showToast('⚠️ Party full hai (3 max) — pehle kisi ko nikalo'); return; }
+        partyMembers.push(i);
+        addChat(f.name,'Aa gaya party me! Chalo match lagate hain 🎮',false,'#7bf1ff');
+        showToast('🎉 '+f.name+' party me aa gaya — stage par dekho!');
+        addNotif('👥 '+f.name+' party me shaamil hua');
+      }
+      refreshPartyInfo();
       beep(700,0.08,'square',0.04);
     });
     wrap.appendChild(row);
@@ -2642,11 +2832,7 @@ setInterval(()=>{
   const p=pick(CHAT_PHRASES);
   addChat(p[0],p[1],false,'#7bf1ff');
 }, 9000);
-setInterval(()=>{
-  const el = document.getElementById('onlineCount');
-  const base = 12483 + ((Math.random()*600-300)|0) + playerLevel()*37;
-  el.textContent = base.toLocaleString('en-US');
-}, 2500);
+/* honest counters only — koi jhoota online number nahi dikhaya jata */
 
 /* outfit cycling */
 const OPT_ARRAYS={shirt:SHIRTS,pants:PANTS,skin:SKINS,hairC:HAIRC,hairS:HAIRSTYLES,shoes:SHOES};
@@ -2655,6 +2841,7 @@ document.querySelectorAll('.optBtn[data-cycle]').forEach(btn=>{
     ensureAudio();
     const k=btn.dataset.cycle, arr=OPT_ARRAYS[k];
     profile.outfit[k]=((profile.outfit[k]||0)+1)%arr.length;
+    profile.activePreset='custom';
     saveProfile(); refreshProfileUI();
     beep(600,0.06,'square',0.04);
   });
@@ -2677,6 +2864,7 @@ document.getElementById('gunCycleBtn').addEventListener('click',()=>{
   showToast('🔫 Starting gun: '+GUNS[profile.startGun].name);
 });
 document.getElementById('lobbyCanvas').addEventListener('click',(e)=>{
+  if(typeof lobbyDragMoved!=='undefined' && lobbyDragMoved>10) return;
   const r=e.target.getBoundingClientRect();
   const cx=(e.clientX-r.left)/r.width;
   if(cx>0.38&&cx<0.62){ cycleStartGun(); showToast('🔫 Gun: '+GUNS[profile.startGun].name+' (character pe click = gun badlo)'); }
@@ -2765,35 +2953,377 @@ document.getElementById('levelGrid').addEventListener('click', (e)=>{
   ensureAudio(); beep(600,0.06,'square',0.04);
   showToast('🗺️ Map select: '+LEVELS[selectedLevel].name);
 });
-document.getElementById('modeSoon').addEventListener('click',()=>{
-  showToast('⚔️ 4v4 Clash jald aa raha hai! Abhi CLASSIC BR khelo 🎯');
+function setModePill(id){ ['modeBR','modeTrain','modeCustom'].forEach(x=>document.getElementById(x).classList.toggle('sel',x===id)); }
+document.getElementById('modeBR').addEventListener('click',()=>{
+  matchMode='classic'; setModePill('modeBR'); ensureAudio(); beep(600,0.06,'square',0.04);
+  showToast('🎯 CLASSIC BR — Solo vs AI practice match');
 });
+document.getElementById('modeTrain').addEventListener('click',()=>{
+  matchMode='training'; setModePill('modeTrain'); ensureAudio(); beep(600,0.06,'square',0.04);
+  showToast('🏋️ TRAINING — marne par respawn, befikar practice karo!');
+});
+document.getElementById('modeCustom').addEventListener('click',()=>{ openCustomRoom(); });
+
+/* =========================================================
+   ARENA SYSTEMS: cosmetics, inventory, store, missions,
+   profile/stats, settings, notifications, custom room.
+   NOTE: Yeh saari systems LOCALLY (device par) chalti hain.
+   Asal online multiplayer ke liye backend server chahiye
+   hoga — roadmap: Node.js + WebSocket authoritative server
+   (Render/Railway/Fly.io) + database (Postgres/Supabase).
+========================================================= */
+const OUTFIT_PRESETS=[
+  {id:'default',name:'Recruit Set',rarity:'Common',price:0,currency:'g',o:{shirt:0,pants:2,skin:1,hairC:0,hairS:0,shoes:0,backpack:2}},
+  {id:'desert',name:'Desert Scout',rarity:'Common',price:250,currency:'g',o:{shirt:3,pants:6,skin:1,hairC:1,hairS:1,shoes:5,backpack:4}},
+  {id:'shadow',name:'Shadow Ops',rarity:'Rare',price:450,currency:'g',o:{shirt:8,pants:1,skin:2,hairC:0,hairS:1,shoes:1,backpack:0}},
+  {id:'neon',name:'Neon Rider',rarity:'Rare',price:600,currency:'g',o:{shirt:5,pants:5,skin:1,hairC:5,hairS:2,shoes:3,backpack:3}},
+  {id:'candy',name:'Candy Pop',rarity:'Epic',price:800,currency:'g',o:{shirt:1,pants:5,skin:0,hairC:5,hairS:4,shoes:2,backpack:5}},
+  {id:'crimson',name:'Crimson Viper',rarity:'Epic',price:900,currency:'g',o:{shirt:7,pants:1,skin:2,hairC:3,hairS:0,shoes:0,backpack:2}},
+  {id:'frost',name:'Frost Walker',rarity:'Epic',price:1100,currency:'g',o:{shirt:9,pants:5,skin:0,hairC:6,hairS:5,shoes:2,backpack:1}},
+  {id:'legend',name:'Golden Legend',rarity:'LEGENDARY',price:25,currency:'d',o:{shirt:0,pants:1,skin:2,hairC:2,hairS:0,shoes:4,backpack:4}},
+];
+const GUN_SKINS=[
+  {id:'default',name:'Standard',rarity:'Common',price:0,currency:'g',col:'#ffd166'},
+  {id:'frost',name:'Frostbyte',rarity:'Rare',price:500,currency:'g',col:'#7bf1ff'},
+  {id:'candy',name:'Bubblegum',rarity:'Rare',price:650,currency:'g',col:'#ff6bcb'},
+  {id:'inferno',name:'Inferno',rarity:'Epic',price:1000,currency:'g',col:'#ff8c42'},
+  {id:'void',name:'Void Storm',rarity:'Epic',price:1200,currency:'g',col:'#c77dff'},
+  {id:'gold',name:'24K Gold',rarity:'LEGENDARY',price:1800,currency:'g',col:'#ffd60a'},
+];
+function gunSkinCol(){
+  const sk=GUN_SKINS.find(s=>s.id===profile.gunSkin);
+  return sk?sk.col:'#ffd166';
+}
+function gfxParticles(n){
+  const m=profile.graphics==='low'?0.4:(profile.graphics==='high'?1.4:1);
+  return Math.max(1,Math.round(n*m));
+}
+function rarityColor(r){
+  return r==='LEGENDARY'?'#ffd60a':r==='Epic'?'#c77dff':r==='Rare'?'#38b6ff':'#8fb8dd';
+}
+function addNotif(text){
+  profile.notifs.unshift({text:text,t:Date.now()});
+  profile.notifs=profile.notifs.slice(0,12);
+  saveProfile(); refreshProfileUI();
+}
+
+/* ---------- MISSIONS ---------- */
+const DAILY_POOL=[
+  {type:'play',text:'{n} Matches khelo',target:3,reward:50},
+  {type:'kills',text:'{n} Kills karo',target:5,reward:80},
+  {type:'dmg',text:'{n} Damage do',target:300,reward:80},
+  {type:'win',text:'{n} Match jeeto (BOOYAH)',target:1,reward:150},
+  {type:'loot',text:'{n} Nayi guns loot karo',target:2,reward:60},
+  {type:'place3',text:'Top 10 me aao {n} baar',target:2,reward:100},
+];
+function seededPick(pool,count,seedStr){
+  let seed=7;
+  for(let i=0;i<seedStr.length;i++) seed=(seed*31+seedStr.charCodeAt(i))>>>0;
+  const rnd=()=>{ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; };
+  const arr=pool.slice(), out=[];
+  while(out.length<count&&arr.length) out.push(arr.splice((rnd()*arr.length)|0,1)[0]);
+  return out;
+}
+function weekKey(){
+  const d=new Date();
+  const onejan=new Date(d.getFullYear(),0,1);
+  const wk=Math.ceil((((d-onejan)/86400000)+onejan.getDay()+1)/7);
+  return d.getFullYear()+'-W'+wk;
+}
+function ensureMissions(){
+  const today=new Date().toISOString().slice(0,10);
+  if(!profile.missionsDaily||profile.missionsDaily.date!==today)
+    profile.missionsDaily={date:today,items:seededPick(DAILY_POOL,3,today).map(m=>({type:m.type,text:m.text,target:m.target,reward:m.reward,prog:0,done:false,claimed:false}))};
+  const wk=weekKey();
+  if(!profile.missionsWeekly||profile.missionsWeekly.week!==wk)
+    profile.missionsWeekly={week:wk,items:seededPick(DAILY_POOL,2,'wk'+wk).map(m=>({type:m.type,text:m.text,target:m.target*3,reward:m.reward*2,prog:0,done:false,claimed:false}))};
+}
+function missionAdd(type,amt){
+  if(!amt) return;
+  ensureMissions();
+  let changed=false;
+  [profile.missionsDaily,profile.missionsWeekly].forEach(set=>{
+    if(!set) return;
+    set.items.forEach(m=>{
+      if(m.type!==type||m.claimed) return;
+      const before=m.prog;
+      m.prog=Math.min(m.target,m.prog+amt);
+      if(m.prog!==before) changed=true;
+      if(m.prog>=m.target&&!m.done){
+        m.done=true;
+        addNotif('🎯 Mission complete! Reward claim karo: '+m.text.replace('{n}',m.target));
+        showToast('🎯 Mission complete! MISSIONS panel se reward lo');
+      }
+    });
+  });
+  if(changed) saveProfile();
+}
+function claimMission(setName,idx){
+  const set=profile[setName]; if(!set) return;
+  const m=set.items[idx]; if(!m||!m.done||m.claimed) return;
+  m.claimed=true; profile.gold+=m.reward; profile.xp+=m.reward;
+  addNotif('🎁 Mission reward: +'+m.reward+' Gold aur XP mila!');
+  saveProfile(); refreshProfileUI();
+  showToast('🎁 +'+m.reward+' Gold mila!');
+  beep(880,0.15,'square',0.05); setTimeout(()=>beep(1174,0.18,'square',0.05),110);
+  renderMissions();
+}
+function resetProgress(){
+  try{ localStorage.removeItem('neonBR_profile2'); localStorage.removeItem('neonBR_profile'); }catch(e){}
+  location.reload();
+}
+
+/* ---------- MODAL SYSTEM ---------- */
+let modalKind='', invTab='outfits', invQuery='';
+function openModal(title,html){
+  document.getElementById('modalTitle').textContent=title;
+  document.getElementById('modalBody').innerHTML=html;
+  document.getElementById('lobbyModal').classList.remove('hidden');
+  const card=document.querySelector('#lobbyModal .wpCard'); if(card) card.scrollTop=0;
+}
+function closeModal(){ document.getElementById('lobbyModal').classList.add('hidden'); }
+function drawOutfitCanvases(){
+  document.querySelectorAll('.outfitCanvas').forEach(cv=>{
+    const p=OUTFIT_PRESETS[parseInt(cv.dataset.i)];
+    if(!p) return;
+    const cc=cv.getContext('2d');
+    cc.clearRect(0,0,96,120);
+    drawHumanFront(cc,48,116,0.82,resolveOutfit(p.o),{gun:0,phase:1,blink:false});
+  });
+}
+function outfitCard(p){
+  const owned=profile.ownedPresets.includes(p.id);
+  const active=profile.activePreset===p.id;
+  const idx=OUTFIT_PRESETS.indexOf(p);
+  let btn='';
+  if(active) btn='<button class="wpBadge start" style="border:none" disabled>✔ PEHNA HUA</button>';
+  else if(owned) btn='<button class="wpBadge has" style="border:none;cursor:pointer;font-family:inherit" data-act="equipPreset" data-id="'+p.id+'">PEHNO</button>';
+  else btn='<button class="wpBadge lock" style="border:none;cursor:pointer;font-family:inherit;background:#ffd60a;color:#241300" data-act="buyPreset" data-id="'+p.id+'">'+(p.currency==='d'?'💎':'🪙')+' '+p.price+'</button>';
+  return '<div class="wpRow" style="flex-direction:column;align-items:center;gap:6px;margin:0">'+
+    '<canvas class="outfitCanvas" data-i="'+idx+'" width="96" height="120"></canvas>'+
+    '<b style="font-size:15px">'+p.name+'</b>'+
+    '<span style="font-size:10px;font-weight:900;color:'+rarityColor(p.rarity)+'">'+p.rarity.toUpperCase()+'</span>'+btn+'</div>';
+}
+function skinCard(sk){
+  const owned=profile.ownedSkins.includes(sk.id);
+  const active=profile.gunSkin===sk.id;
+  let btn='';
+  if(active) btn='<button class="wpBadge start" style="border:none" disabled>✔ LAGA HUA</button>';
+  else if(owned) btn='<button class="wpBadge has" style="border:none;cursor:pointer;font-family:inherit" data-act="equipSkin" data-id="'+sk.id+'">LAGAO</button>';
+  else btn='<button class="wpBadge lock" style="border:none;cursor:pointer;font-family:inherit;background:#ffd60a;color:#241300" data-act="buySkin" data-id="'+sk.id+'">🪙 '+sk.price+'</button>';
+  return '<div class="wpRow" style="flex-direction:column;align-items:center;gap:6px;margin:0">'+
+    '<div style="width:64px;height:64px;border-radius:50%;background:'+sk.col+';border:3px solid #fff"></div>'+
+    '<b style="font-size:15px">'+sk.name+'</b>'+
+    '<span style="font-size:10px;font-weight:900;color:'+rarityColor(sk.rarity)+'">'+sk.rarity.toUpperCase()+'</span>'+btn+'</div>';
+}
+const GRID_STYLE='display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px';
+
+function renderProfile(){
+  modalKind='profile';
+  const st=profile.stats;
+  const kd=st.matches?(st.kills/st.matches).toFixed(2):'0.00';
+  const stats=[['🎮 Matches',st.matches],['🏆 Wins',st.wins],['💀 Kills',st.kills],['💥 Damage',st.dmg],['🎯 Best Place',st.best?('#'+st.best):'-'],['📊 Kills/Match',kd]];
+  const body=
+   '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">'+
+   '<canvas id="profileCanvas" width="200" height="230" style="background:radial-gradient(circle at 50% 30%,#2c4a8a,#101d3d);border-radius:14px;border:1px solid #2b4a7a"></canvas>'+
+   '<div style="flex:1;min-width:220px">'+
+   '<div style="font-size:22px;font-weight:900">'+profile.name+'</div>'+
+   '<div style="color:#ffd60a;font-weight:800">⭐ LEVEL '+playerLevel()+' • '+rankOf(playerLevel())+'</div>'+
+   '<div style="color:#9fd8ff;font-size:13px;margin:2px 0 8px">🏆 SEASON 1 — NEON UPRISING</div>'+
+   '<div class="xpMini" style="width:100%"><div style="height:100%;width:'+((profile.xp%500)/500*100)+'%;background:linear-gradient(90deg,#00cfff,#00e58c,#ffd60a)"></div></div>'+
+   '<div style="font-size:12px;color:#8fb8dd;margin-top:4px">XP: '+(profile.xp%500)+' / 500</div>'+
+   '<div style="font-size:13px;color:#ffe97a;margin-top:10px">🪙 '+profile.gold+' &nbsp; 💎 '+profile.diamonds+'</div>'+
+   '</div></div>'+
+   '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:16px">'+
+   stats.map(x=>'<div class="endStat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')+
+   '</div>'+
+   '<h3 style="color:#fff;margin:16px 0 8px">🕐 RECENT MATCHES</h3>'+
+   (profile.history.length? profile.history.map(hs=>'<div class="wpRow"><b style="color:'+(hs.place===1?'#ffd60a':'#fff')+'">#'+hs.place+'</b><span style="flex:1;color:#cfe9ff;font-size:13px">'+hs.map+' • '+hs.mode+'</span><span style="color:#8fb8dd;font-size:12px">💀 '+hs.kills+' • '+hs.date+'</span></div>').join('') : '<p style="color:#8fb8dd;font-size:13px">Abhi koi match nahi khela — START dabao! 🎮</p>');
+  openModal('👤 PROFILE',body);
+  const cv=document.getElementById('profileCanvas');
+  if(cv){ const cc=cv.getContext('2d'); drawHumanFront(cc,100,222,1.55,resolveOutfit(profile.outfit),{gun:profile.startGun,phase:1,blink:false}); }
+}
+function renderInventory(keepFocus){
+  modalKind='inventory';
+  let body='';
+  const tabs=[['outfits','👕 Outfits'],['guns','🔫 Guns'],['skins','✨ Gun Skins']];
+  body+='<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">'+tabs.map(t=>'<button class="modePill'+(invTab===t[0]?' sel':'')+'" data-act="invTab" data-tab="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>';
+  if(invTab==='outfits'){
+    body+='<input id="invSearch" placeholder="🔍 Outfit search karo..." value="'+invQuery+'" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin-bottom:12px;outline:none">';
+    const list=OUTFIT_PRESETS.filter(p=>p.name.toLowerCase().includes(invQuery));
+    body+='<div style="'+GRID_STYLE+'">'+list.map(p=>outfitCard(p)).join('')+'</div>';
+    const ownedN=OUTFIT_PRESETS.filter(p=>profile.ownedPresets.includes(p.id)).length;
+    body+='<p style="margin-top:12px;font-size:13px;color:#9fd8ff">📦 Collection: '+ownedN+' / '+OUTFIT_PRESETS.length+' outfits</p>';
+  } else if(invTab==='guns'){
+    const ownedN=profile.ownedGuns.filter(Boolean).length;
+    body+='<p style="color:#cfe9ff;margin-bottom:12px">🔫 Tumhari collection me <b style="color:#ffd60a">'+ownedN+' / 8 guns</b> hain. Match me loot kar ke nayi guns hamesha ke liye milti hain!</p>';
+    body+='<button class="bigBtn" data-act="openWeapons" style="background:linear-gradient(180deg,#ffcf3d,#ff8a00);color:#241300;width:100%">🎒 GUNS COLLECTION KHOLO</button>';
+  } else {
+    body+='<div style="'+GRID_STYLE+'">'+GUN_SKINS.map(s=>skinCard(s)).join('')+'</div>';
+  }
+  openModal('🎒 INVENTORY',body);
+  drawOutfitCanvases();
+  const si=document.getElementById('invSearch');
+  if(si){
+    si.addEventListener('input',e=>{ invQuery=e.target.value.toLowerCase(); renderInventory(true); });
+    if(keepFocus){ si.focus(); const v=si.value.length; try{ si.setSelectionRange(v,v); }catch(err){} }
+  }
+}
+function renderStore(){
+  modalKind='store';
+  let body='<p style="color:#9fd8ff;font-size:13px;margin-bottom:12px">🪙 Gold: <b style="color:#ffd60a">'+profile.gold+'</b> • 💎 Diamonds: <b style="color:#6fd3ff">'+profile.diamonds+'</b> — saari qeematein saaf likhi hain, koi lucky-draw nahi! Cosmetics sirf dikhne ke liye hain, taqat nahi badhati.</p>';
+  body+='<h3 style="color:#fff;margin:10px 0 8px">👕 OUTFIT SETS</h3><div style="'+GRID_STYLE+'">'+OUTFIT_PRESETS.map(p=>outfitCard(p)).join('')+'</div>';
+  body+='<h3 style="color:#fff;margin:16px 0 8px">✨ GUN SKINS (goliyon ka rung)</h3><div style="'+GRID_STYLE+'">'+GUN_SKINS.map(s=>skinCard(s)).join('')+'</div>';
+  openModal('🛒 STORE',body);
+  drawOutfitCanvases();
+}
+function renderMissions(){
+  modalKind='missions';
+  ensureMissions();
+  const sec=(title,set,key)=>'<h3 style="color:#fff;margin:14px 0 8px">'+title+'</h3>'+set.items.map((m,i)=>{
+    const pct=Math.min(100,m.prog/m.target*100);
+    let btn='';
+    if(m.claimed) btn='<span class="wpBadge has">✔ CLAIMED</span>';
+    else if(m.done) btn='<button class="wpBadge start" style="border:none;cursor:pointer;font-family:inherit" data-act="claim" data-set="'+key+'" data-i="'+i+'">🎁 CLAIM +'+m.reward+'🪙</button>';
+    else btn='<span class="wpBadge lock">'+m.prog+' / '+m.target+'</span>';
+    return '<div class="wpRow"><div class="wpInfo"><b style="font-size:14px">'+m.text.replace('{n}',m.target)+'</b><div class="wpBarOuter" style="margin-top:6px"><div class="wpBarFill" style="width:'+pct+'%;background:linear-gradient(90deg,#00cfff,#00e58c)"></div></div></div>'+btn+'</div>';
+  }).join('');
+  const body='<p style="color:#9fd8ff;font-size:13px">Roz ke aur hafte ke task poore karo, gold + XP kamao! 🪙</p>'+sec('☀️ DAILY MISSIONS',profile.missionsDaily,'missionsDaily')+sec('📅 WEEKLY MISSIONS',profile.missionsWeekly,'missionsWeekly');
+  openModal('🎯 MISSIONS',body);
+}
+function renderSettings(){
+  modalKind='settings';
+  const gfxBtn=(v,label)=>'<button class="modePill'+(profile.graphics===v?' sel':'')+'" data-act="gfx" data-v="'+v+'">'+label+'</button>';
+  const body=
+   '<h3 style="color:#fff;margin:6px 0 8px">📺 GRAPHICS</h3><div style="display:flex;gap:8px;flex-wrap:wrap">'+gfxBtn('low','LOW')+gfxBtn('med','MEDIUM')+gfxBtn('high','HIGH')+'</div>'+
+   '<p style="color:#8fb8dd;font-size:12px;margin-top:6px">Slow phone par LOW lagao — game smooth chalegi, zyada effects band ho jayenge.</p>'+
+   '<h3 style="color:#fff;margin:16px 0 8px">🔊 SOUND</h3><button class="modePill'+(profile.sound?' sel':'')+'" data-act="soundToggle">'+(profile.sound?'🔊 ON hai':'🔇 OFF hai')+'</button>'+
+   '<h3 style="color:#fff;margin:16px 0 8px">🖱️ CAMERA SENSITIVITY (FRONT view)</h3><input id="sensRange" type="range" min="40" max="220" value="'+Math.round((profile.sens||1)*100)+'" style="width:100%"><div id="sensVal" style="color:#ffd60a;font-weight:800;font-size:13px">'+Math.round((profile.sens||1)*100)+'%</div>'+
+   '<h3 style="color:#fff;margin:16px 0 8px">📷 DEFAULT CAMERA</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="modePill'+(profile.view==='top'?' sel':'')+'" data-act="camTop">👆 TOP-DOWN</button><button class="modePill'+(profile.view==='front'?' sel':'')+'" data-act="camFront">🎥 FRONT (Samne se)</button></div>'+
+   '<h3 style="color:#fff;margin:18px 0 8px">⚠️ DANGER ZONE</h3><button class="modePill" data-act="resetProg" style="border-color:#ff4757;color:#ff8f9d">🗑️ Saara progress reset karo</button>';
+  openModal('⚙️ SETTINGS',body);
+  const sr=document.getElementById('sensRange');
+  if(sr) sr.addEventListener('input',e=>{ profile.sens=parseInt(e.target.value)/100; saveProfile(); const v=document.getElementById('sensVal'); if(v) v.textContent=e.target.value+'%'; });
+}
+function renderNotifs(){
+  modalKind='notifs';
+  profile.notifSeen=profile.notifs.length; saveProfile(); refreshProfileUI();
+  const body=profile.notifs.length? profile.notifs.map(n=>'<div class="wpRow"><span style="flex:1;font-size:14px;color:#eaf6ff">'+n.text+'</span><span style="font-size:11px;color:#8fb8dd">'+new Date(n.t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'</span></div>').join('') : '<p style="color:#8fb8dd">Koi notification nahi hai abhi. 🔔</p>';
+  openModal('🔔 NOTIFICATIONS',body);
+}
+function openCustomRoom(){
+  modalKind='custom';
+  const bBtn=(n,label)=>'<button class="modePill'+(customBots===n?' sel':'')+'" data-act="customBots" data-n="'+n+'">'+label+'</button>';
+  const body='<p style="color:#9fd8ff;font-size:13px;margin-bottom:10px">🏠 Yeh room sirf is device par banta hai (Local Prototype) — asal online room ke liye backend server chahiye hoga, jo roadmap me hai.</p>'+
+   '<h3 style="color:#fff;margin:8px 0">🗺️ MAP</h3><div style="color:#ffd60a;font-weight:900">LV '+(selectedLevel+1)+' — '+LEVELS[selectedLevel].name+'</div><p style="color:#8fb8dd;font-size:12px">Map lobby ki neeche wali cards se badlo.</p>'+
+   '<h3 style="color:#fff;margin:14px 0 8px">🤖 DUSHMAN (AI)</h3><div style="display:flex;gap:8px;flex-wrap:wrap">'+bBtn(9,'⚔️ 9 — 1v1 practice')+bBtn(29,'👥 29')+bBtn(99,'👥 99 — Full match')+'</div>'+
+   '<button class="bigBtn" data-act="customStart" style="background:linear-gradient(180deg,#ffcf3d,#ff8a00);color:#241300;width:100%;margin-top:18px">▶ CUSTOM MATCH START</button>';
+  openModal('🏠 CUSTOM ROOM',body);
+}
+function buyPreset(id){
+  const p=OUTFIT_PRESETS.find(x=>x.id===id); if(!p||profile.ownedPresets.includes(id)) return;
+  if(p.currency==='d'){
+    if(profile.diamonds<p.price){ showToast('💎 Diamonds kam hain! Match jeeto ya missions karo'); beep(180,0.15,'sawtooth',0.05); return; }
+    profile.diamonds-=p.price;
+  } else {
+    if(profile.gold<p.price){ showToast('🪙 Gold kam hai! Missions poore karo'); beep(180,0.15,'sawtooth',0.05); return; }
+    profile.gold-=p.price;
+  }
+  profile.ownedPresets.push(id);
+  addNotif('🛒 '+p.name+' khareeda — collection me add ho gaya!');
+  saveProfile(); refreshProfileUI();
+  showToast('🎉 '+p.name+' mil gaya!');
+  if(modalKind==='store') renderStore(); else renderInventory(true);
+}
+function equipPreset(id){
+  const p=OUTFIT_PRESETS.find(x=>x.id===id); if(!p) return;
+  const skin=profile.outfit.skin;
+  profile.outfit=Object.assign({},p.o,{skin:skin});
+  profile.activePreset=id; saveProfile(); refreshProfileUI();
+  showToast('👕 Pehen liya: '+p.name);
+  if(modalKind==='store') renderStore(); else renderInventory(true);
+}
+function buySkin(id){
+  const sk=GUN_SKINS.find(x=>x.id===id); if(!sk||profile.ownedSkins.includes(id)) return;
+  if(profile.gold<sk.price){ showToast('🪙 Gold kam hai! Missions poore karo'); beep(180,0.15,'sawtooth',0.05); return; }
+  profile.gold-=sk.price; profile.ownedSkins.push(id);
+  addNotif('✨ Gun skin '+sk.name+' khareedi!');
+  saveProfile(); refreshProfileUI();
+  showToast('🎉 '+sk.name+' mil gaya!');
+  if(modalKind==='store') renderStore(); else renderInventory(true);
+}
+function equipSkin(id){
+  profile.gunSkin=id; saveProfile(); refreshProfileUI();
+  const sk=GUN_SKINS.find(x=>x.id===id);
+  showToast('✨ Gun skin lagayi: '+(sk?sk.name:id));
+  if(modalKind==='store') renderStore(); else renderInventory(true);
+}
+function refreshPartyInfo(){
+  const el=document.getElementById('partyInfo');
+  if(el) el.textContent='🎉 Party: '+partyMembers.length+' dost lobby me hain — dost par click kar ke party me lao/nikalo';
+}
+
+/* ---------- LOBBY WIRING ---------- */
+document.getElementById('modalClose').addEventListener('click',closeModal);
+document.getElementById('lobbyModal').addEventListener('click',e=>{ if(e.target.id==='lobbyModal') closeModal(); });
+document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{
+  ensureAudio();
+  const k=b.dataset.open;
+  if(k==='profile') renderProfile();
+  else if(k==='inventory') renderInventory();
+  else if(k==='store') renderStore();
+  else if(k==='missions') renderMissions();
+  else if(k==='settings') renderSettings();
+  beep(600,0.06,'square',0.03);
+}));
+document.getElementById('notifBtn').addEventListener('click',()=>{ ensureAudio(); renderNotifs(); beep(700,0.06,'square',0.03); });
+document.getElementById('lobbyModal').addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]'); if(!t) return;
+  const act=t.dataset.act;
+  ensureAudio();
+  if(act==='invTab'){ invTab=t.dataset.tab; renderInventory(true); }
+  else if(act==='buyPreset') buyPreset(t.dataset.id);
+  else if(act==='equipPreset') equipPreset(t.dataset.id);
+  else if(act==='buySkin') buySkin(t.dataset.id);
+  else if(act==='equipSkin') equipSkin(t.dataset.id);
+  else if(act==='claim') claimMission(t.dataset.set,parseInt(t.dataset.i));
+  else if(act==='gfx'){ profile.graphics=t.dataset.v; saveProfile(); renderSettings(); showToast('📺 Graphics: '+t.dataset.v.toUpperCase()); }
+  else if(act==='soundToggle'){ profile.sound=!profile.sound; saveProfile(); renderSettings(); }
+  else if(act==='camTop'){ setViewMode('top'); renderSettings(); }
+  else if(act==='camFront'){ setViewMode('front'); renderSettings(); }
+  else if(act==='resetProg'){
+    if(t.dataset.arm==='1'){ resetProgress(); }
+    else { t.dataset.arm='1'; t.textContent='⚠️ Pakka? Ek baar aur dabao — sab reset!'; }
+  }
+  else if(act==='customBots'){ customBots=parseInt(t.dataset.n); openCustomRoom(); }
+  else if(act==='customStart'){ closeModal(); matchMode='custom'; setModePill('modeCustom'); showToast('🏠 Custom match shuru!'); startMatch(); }
+  else if(act==='openWeapons'){ closeModal(); renderWeapons(); document.getElementById('weaponsPanel').classList.remove('hidden'); }
+});
+
+/* ---------- CHARACTER ROTATION (drag) + EMOTES ---------- */
+let lobbyDrag=null, lobbyDragMoved=0;
+const _lc=document.getElementById('lobbyCanvas');
+_lc.addEventListener('pointerdown',e=>{ lobbyDrag={x:e.clientX}; lobbyDragMoved=0; try{ _lc.setPointerCapture(e.pointerId); }catch(err){} });
+_lc.addEventListener('pointermove',e=>{ if(lobbyDrag){ const dx=e.clientX-lobbyDrag.x; lobbyRot+=dx*0.012; lobbyDragMoved+=Math.abs(dx); lobbyDrag.x=e.clientX; } });
+_lc.addEventListener('pointerup',()=>{ lobbyDrag=null; });
+_lc.addEventListener('pointercancel',()=>{ lobbyDrag=null; });
+document.getElementById('rotL').addEventListener('click',()=>{ ensureAudio(); lobbyRot-=Math.PI/4; beep(500,0.05,'square',0.03); });
+document.getElementById('rotR').addEventListener('click',()=>{ ensureAudio(); lobbyRot+=Math.PI/4; beep(500,0.05,'square',0.03); });
+document.querySelectorAll('.emoteBtn').forEach(b=>b.addEventListener('click',()=>{
+  const em=b.dataset.emote;
+  emoteState={name:em,start:lobbyTime,dur:em==='jump'?0.9:2.8};
+  ensureAudio(); beep(700,0.08,'square',0.04);
+  showToast('😎 Emote: '+em.toUpperCase()+'!');
+}));
 
 /* init lobby */
 refreshProfileUI();
 renderFriends();
+ensureMissions(); refreshPartyInfo(); saveProfile();
 addChat('Ali OP','salam bhai! lobby me welcome 🔥',false,'#7bf1ff');
 addChat('Ayesha Queen','start dabao, plane se jump karna mat bhoolna 🪂',false,'#ff8fab');
 addChat('Hassan99','gharo ke andar achi loot milti hai, check karna 🏠',false,'#80ed99');
 setTimeout(()=>{ if(state==='menu') showToast('👋 Welcome to Lobby! Upar apna naam pe click kar ke change karo ✏️'); }, 1200);
-</script>
-</body>
-</html>
-
-⚔️ 4v4 Clash jald aa raha hai! Abhi CLASSIC BR khelo 🎯');
-});
-
-/* init lobby */
-refreshProfileUI();
-renderFriends();
-addChat('Ali OP','salam bhai! lobby me welcome 🔥',false,'#7bf1ff');
-addChat('Ayesha Queen','start dabao, plane se jump karna mat bhoolna 🪂',false,'#ff8fab');
-addChat('Hassan99','gharo ke andar achi loot milti hai, check karna 🏠',false,'#80ed99');
-setTimeout(()=>{ if(state==='menu') showToast('👋 Welcome to Lobby! Upar apna naam pe click kar ke change karo ✏️'); }, 1200);
-</script>
-</body>
-</html>
- karo ✏️'); }, 1200);
 </script>
 </body>
 </html>
