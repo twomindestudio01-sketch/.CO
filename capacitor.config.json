@@ -1,0 +1,8 @@
+{
+  "appId": "com.twomindestudio01.arena",
+  "appName": "ARENA",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

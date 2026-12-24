@@ -196,6 +196,7 @@
       <div class="curr"><span class="d">💎</span> <span id="diamondCount">15</span></div>
       <div class="curr"><span class="r">🏅</span> <span id="rankLabel">BRONZE</span></div>
       <button class="curr" id="notifBtn" style="cursor:pointer;font-family:inherit;color:#fff">🔔 <span id="notifCount" style="color:#ff4757">0</span></button>
+      <button class="curr" id="accountBtn" style="cursor:pointer;font-family:inherit;color:#fff">👤 LOGIN</button>
       <div class="curr" style="color:#7bf1ff">🧪 LOCAL PROTOTYPE</div>
     </div>
   </div>
@@ -270,6 +271,7 @@
       <button class="modePill sel" id="modeBR">🎯 CLASSIC BR</button>
       <button class="modePill" id="modeTrain">🏋️ TRAINING</button>
       <button class="modePill" id="modeCustom">🏠 CUSTOM ROOM</button>
+      <button class="modePill" id="modeOnline">🌐 ONLINE (8P)</button>
     </div>
     <button id="playBtn">▶ START</button>
   </div>
@@ -367,6 +369,12 @@
   <button class="bigBtn" id="menuBtn">🏠 LOBBY</button>
 </div>
 
+<div id="queueBox" class="hidden" style="position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:120;background:rgba(10,18,38,.96);border:2px solid #2b4a7a;border-radius:16px;padding:18px 22px;color:#fff;text-align:center;min-width:270px;box-shadow:0 10px 40px rgba(0,0,0,.5)">
+  <div style="font-weight:900;font-size:18px">🌐 ONLINE MATCHMAKING</div>
+  <div id="queueStatus" style="color:#9fd8ff;margin:8px 0;font-size:14px">Server se connect ho raha hai...</div>
+  <label style="font-size:13px;color:#cfe9ff"><input type="checkbox" id="botFillChk" checked> 🤖 Bot-fill ON (players kam hon to server bots)</label>
+  <br><button id="queueCancelBtn" class="modePill" style="margin-top:12px">❌ CANCEL</button>
+</div>
 <script>
 "use strict";
 /* =========================================================
@@ -833,6 +841,7 @@ function shoot(p, aimAngle){
     p.burst--;
   }
   p.fireCd = g.rate;
+  if(online.active && p.isPlayer) onlineClaimShot(p, aimAngle);
   p.angle = aimAngle;
   const sx = p.x + Math.cos(aimAngle)*26, sy = p.y + Math.sin(aimAngle)*26;
   for(let i=0;i<g.pellets;i++){
@@ -851,6 +860,7 @@ function shoot(p, aimAngle){
   }
 }
 function damage(target, dmg, attacker, gunIdx){
+  if(online.active) return; // ONLINE: server authoritative damage
   if(!target.alive || target.falling) return;
   if(target.invulnUntil && timeNow<target.invulnUntil) return;
   let d = dmg;
@@ -1678,6 +1688,7 @@ function renderTop(){
   drawPickups();
   drawObstacles();
   for(const b of bots) drawCharacter(b);
+  for(const r of remotes.values()) if(r.alive) drawCharacter(r);
   drawCharacter(player);
   drawBullets();
   drawParticles();
@@ -2365,6 +2376,7 @@ function renderFront(){
   for(const o of obstacles){ const c=proj(o.x,o.y); if(c.cz>-90) items.push({cz:c.cz,fn:()=>drawObstacleFront(o)}); }
   for(const pk of pickups){ if(pk.taken) continue; const c=proj(pk.x,pk.y); if(c.cz>-90) items.push({cz:c.cz,fn:()=>drawPickupFront(pk)}); }
   for(const b of bots){ if(!b.alive) continue; const c=proj(b.x,b.y); if(c.cz>-90) items.push({cz:c.cz,fn:()=>drawBotFront(b)}); }
+  for(const r of remotes.values()){ if(!r.alive) continue; const c=proj(r.x,r.y); if(c.cz>-90) items.push({cz:c.cz,fn:()=>drawBotFront(r)}); }
   items.sort((a,b)=>b.cz-a.cz);
   for(const it of items) it.fn();
   // zone wall
@@ -2441,6 +2453,7 @@ function drawBigMap(){
   }
   c.fillStyle='#ff4757';
   for(const b of bots){ if(b.alive){ c.beginPath(); c.arc(b.x*sc,b.y*sc,4.5,0,TAU); c.fill(); } }
+  c.fillStyle='#c77dff'; for(const r of remotes.values()){ if(r.alive){ c.beginPath(); c.arc(r.x*sc,r.y*sc,4.5,0,TAU); c.fill(); } }
   if(drop&&drop.mode==='plane'){
     c.save(); c.translate(drop.planeX*sc,drop.planeY*sc); c.rotate(drop.ang);
     c.fillStyle='#ffffff';
@@ -2505,6 +2518,7 @@ function refreshHpHUD(){
 /* ---------------- MATCH FLOW ---------------- */
 function startMatch(){
   ensureAudio();
+  if(matchMode==='online'){ onlineStartFlow(); return; }
   const nameInput = document.getElementById('profileName');
   profile.name = (profile.name || 'PlayerOne').slice(0,16) || 'PlayerOne';
   saveProfile(); refreshProfileUI();
@@ -2597,6 +2611,8 @@ function endMatch(won){
 }
 function toMenu(){
   state='menu'; paused=false;
+  online.active=false; online.matchId=null; online.spectating=false; remotes.clear();
+  if(wsock){ try{wsock.close();}catch(e){} wsock=null; wsReady=false; }
   document.getElementById('endScreen').classList.add('hidden');
   document.getElementById('pauseScreen').classList.add('hidden');
   document.getElementById('hud').classList.add('hidden');
@@ -2617,19 +2633,19 @@ function loop(now){
     timeNow += dt; matchTimer += dt;
     const landed = drop && drop.mode==='landed';
     if(!landed){ updateDrop(dt); }
-    else { updatePlayer(dt); }
+    else { updatePlayer(dt); onlineSendState(); }
     for(const b of bots) updateBot(b, dt);
     updateBullets(dt);
-    if(drop && drop.mode==='landed') updateZone(dt);
+    if(drop && drop.mode==='landed' && matchMode!=='online') updateZone(dt);
     cam.x = clamp(player.x - W/2, 0, Math.max(0,WORLD-W));
     cam.y = clamp(player.y - H/2, 0, Math.max(0,WORLD-H));
     ctx.setTransform(1,0,0,1,0,0);
     ctx.translate(-cam.x,-cam.y);
     render();
-    document.getElementById('aliveCount').textContent = aliveCount();
+    document.getElementById('aliveCount').textContent = (matchMode==='online'&&online.active)? onlineAliveCount() : aliveCount();
     refreshHpHUD();
     updateHint();
-    if(player.alive && drop && drop.mode==='landed' && aliveCount()===1) endMatch(true);
+    if(player.alive && drop && drop.mode==='landed' && aliveCount()===1 && matchMode!=='online') endMatch(true);
     }
   } else if(state==='menu'){
     ctx.setTransform(1,0,0,1,0,0);
@@ -2953,7 +2969,7 @@ document.getElementById('levelGrid').addEventListener('click', (e)=>{
   ensureAudio(); beep(600,0.06,'square',0.04);
   showToast('🗺️ Map select: '+LEVELS[selectedLevel].name);
 });
-function setModePill(id){ ['modeBR','modeTrain','modeCustom'].forEach(x=>document.getElementById(x).classList.toggle('sel',x===id)); }
+function setModePill(id){ ['modeBR','modeTrain','modeCustom','modeOnline'].forEach(x=>document.getElementById(x).classList.toggle('sel',x===id)); }
 document.getElementById('modeBR').addEventListener('click',()=>{
   matchMode='classic'; setModePill('modeBR'); ensureAudio(); beep(600,0.06,'square',0.04);
   showToast('🎯 CLASSIC BR — Solo vs AI practice match');
@@ -2963,6 +2979,11 @@ document.getElementById('modeTrain').addEventListener('click',()=>{
   showToast('🏋️ TRAINING — marne par respawn, befikar practice karo!');
 });
 document.getElementById('modeCustom').addEventListener('click',()=>{ openCustomRoom(); });
+document.getElementById('modeOnline').addEventListener('click',()=>{
+  matchMode='online'; setModePill('modeOnline'); ensureAudio(); beep(600,0.06,'square',0.04);
+  if(!backendURL()||!authToken){ renderAuth(); showToast('🌐 ONLINE ke liye pehle login/server lagao'); }
+  else showToast('🌐 ONLINE mode ON — START dabao, matchmaking shuru!');
+});
 
 /* =========================================================
    ARENA SYSTEMS: cosmetics, inventory, store, missions,
@@ -3221,6 +3242,7 @@ function openCustomRoom(){
   openModal('🏠 CUSTOM ROOM',body);
 }
 function buyPreset(id){
+  if(authToken){ apiCall('/api/shop/buy','POST',{type:'preset',id:id}).then(r=>{ authProfile=r.profile; applyServerProfile(r.profile); showToast('🛒 Server se khareeda!'); if(modalKind==='store')renderStore(); else renderInventory(true); }).catch(e=>showToast('❌ '+((e&&e.error)||'Server error'))); return; }
   const p=OUTFIT_PRESETS.find(x=>x.id===id); if(!p||profile.ownedPresets.includes(id)) return;
   if(p.currency==='d'){
     if(profile.diamonds<p.price){ showToast('💎 Diamonds kam hain! Match jeeto ya missions karo'); beep(180,0.15,'sawtooth',0.05); return; }
@@ -3244,6 +3266,7 @@ function equipPreset(id){
   if(modalKind==='store') renderStore(); else renderInventory(true);
 }
 function buySkin(id){
+  if(authToken){ apiCall('/api/shop/buy','POST',{type:'skin',id:id}).then(r=>{ authProfile=r.profile; applyServerProfile(r.profile); showToast('✨ Server se khareeda!'); if(modalKind==='store')renderStore(); else renderInventory(true); }).catch(e=>showToast('❌ '+((e&&e.error)||'Server error'))); return; }
   const sk=GUN_SKINS.find(x=>x.id===id); if(!sk||profile.ownedSkins.includes(id)) return;
   if(profile.gold<sk.price){ showToast('🪙 Gold kam hai! Missions poore karo'); beep(180,0.15,'sawtooth',0.05); return; }
   profile.gold-=sk.price; profile.ownedSkins.push(id);
@@ -3297,6 +3320,9 @@ document.getElementById('lobbyModal').addEventListener('click',e=>{
   }
   else if(act==='customBots'){ customBots=parseInt(t.dataset.n); openCustomRoom(); }
   else if(act==='customStart'){ closeModal(); matchMode='custom'; setModePill('modeCustom'); showToast('🏠 Custom match shuru!'); startMatch(); }
+  else if(act==='authLogin'){ doAuth('login'); }
+  else if(act==='authRegister'){ doAuth('register'); }
+  else if(act==='authLogout'){ doLogout(); }
   else if(act==='openWeapons'){ closeModal(); renderWeapons(); document.getElementById('weaponsPanel').classList.remove('hidden'); }
 });
 
@@ -3315,6 +3341,387 @@ document.querySelectorAll('.emoteBtn').forEach(b=>b.addEventListener('click',()=
   ensureAudio(); beep(700,0.08,'square',0.04);
   showToast('😎 Emote: '+em.toUpperCase()+'!');
 }));
+
+/* =========================================================
+   ONLINE CLIENT (v1) — real server via WebSocket.
+   Server URL: localStorage 'arenaBackendUrl' (LOGIN panel se set).
+   Bina server ke game LOCAL PROTOTYPE hi rehta hai.
+========================================================= */
+function backendURL(){
+  try{ return (localStorage.getItem('arenaBackendUrl')||window.ARENA_BACKEND||'').replace(/\/+$/,''); }
+  catch(e){ return ''; }
+}
+let authToken='';
+try{ authToken=localStorage.getItem('arenaToken')||''; }catch(e){}
+let authProfile=null;
+let wsock=null, wsReady=false;
+const online={active:false, matchId:null, youId:null, botFill:true, spectating:false, ended:false, pendingQueue:false, names:{}, lastSend:0};
+const remotes=new Map();
+function wsSendSafe(o){ if(wsock&&wsReady){ try{ wsock.send(JSON.stringify(o)); return true; }catch(e){} } return false; }
+async function apiCall(p, method, body){
+  const res=await fetch(backendURL()+p,{
+    method:method||'GET',
+    headers:Object.assign({'Content-Type':'application/json'}, authToken?{'Authorization':'Bearer '+authToken}:{}),
+    body:body?JSON.stringify(body):undefined
+  });
+  let j={}; try{ j=await res.json(); }catch(e){}
+  if(!res.ok) throw j;
+  return j;
+}
+function updateAccountPill(){
+  const el=document.getElementById('accountBtn');
+  if(el) el.textContent = authProfile? ('👤 '+authProfile.username) : '👤 LOGIN';
+}
+function applyServerProfile(p){
+  if(!p) return;
+  authProfile=p;
+  profile.xp=p.xp; profile.gold=p.gold; profile.diamonds=p.diamonds;
+  if(p.outfit) profile.outfit=Object.assign({},profile.outfit,p.outfit);
+  if(p.activePreset) profile.activePreset=p.activePreset;
+  if(Array.isArray(p.ownedPresets)) profile.ownedPresets=Array.from(new Set(['default'].concat(p.ownedPresets, profile.ownedPresets.filter(x=>x==='default'))));
+  if(Array.isArray(p.ownedSkins)) profile.ownedSkins=Array.from(new Set(['default'].concat(p.ownedSkins, profile.ownedSkins.filter(x=>x==='default'))));
+  if(p.gunSkin) profile.gunSkin=p.gunSkin;
+  if(Number.isInteger(p.startGun)) profile.startGun=p.startGun;
+  if(p.stats) profile.stats=p.stats;
+  if(p.name) profile.name=p.name;
+  saveProfile(); refreshProfileUI(); updateAccountPill();
+}
+let _syncTimer=null;
+function arenaSyncProfileSoon(){
+  if(!authToken||!backendURL()) return;
+  clearTimeout(_syncTimer);
+  _syncTimer=setTimeout(()=>{
+    apiCall('/api/profile','POST',{name:profile.name,outfit:profile.outfit,activePreset:profile.activePreset,gunSkin:profile.gunSkin,startGun:profile.startGun,view:profile.view,graphics:profile.graphics,sound:profile.sound,sens:profile.sens})
+      .then(r=>{ if(r&&r.profile) authProfile=r.profile; }).catch(()=>{});
+  },900);
+}
+const _arenaSaveProfile=saveProfile;
+saveProfile=function(){ _arenaSaveProfile.apply(null,arguments); arenaSyncProfileSoon(); };
+
+function renderAuth(){
+  modalKind='auth';
+  let body='';
+  if(authProfile){
+    const st=authProfile.stats||{matches:0,wins:0,kills:0};
+    body='<div style="text-align:center;padding:6px 0">'+
+      '<div style="font-size:26px;font-weight:900">👤 '+authProfile.username+'</div>'+
+      '<div style="color:#ffd60a;font-weight:800">⭐ LEVEL '+playerLevel()+' • '+rankOf(playerLevel())+'</div>'+
+      '<div style="margin:10px 0;color:#cfe9ff;font-size:14px">🪙 '+authProfile.gold+' &nbsp; 💎 '+authProfile.diamonds+' &nbsp; XP '+authProfile.xp+'</div>'+
+      '<div style="color:#9fd8ff;font-size:13px">🎮 Matches: '+st.matches+' • 🏆 Wins: '+st.wins+' • 💀 Kills: '+st.kills+'</div>'+
+      '<div style="color:#8fb8dd;font-size:12px;margin:8px 0">🌐 Server: '+(backendURL()||'—')+'<br>Yeh account server par save hai — ROADMAP: dusre device/browser se bhi yahi login chalega.</div>'+
+      '<button class="modePill" data-act="authLogout">🚪 LOGOUT</button></div>';
+  } else {
+    body='<p style="color:#9fd8ff;font-size:13px">🌐 Asal online account banao — progress server par save hoga.</p>'+
+      '<label style="font-size:13px;color:#cfe9ff">Server URL (backend)<input id="authServerUrl" placeholder="https://tumhara-server.onrender.com  ya  http://localhost:9000" value="'+backendURL()+'" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin:4px 0 10px;outline:none"></label>'+
+      '<label style="font-size:13px;color:#cfe9ff">Username<input id="authUser" placeholder="3-16 letters/numbers" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin:4px 0 10px;outline:none"></label>'+
+      '<label style="font-size:13px;color:#cfe9ff">Password<input id="authPass" type="password" placeholder="kam az kam 6 characters" style="width:100%;padding:10px;border-radius:10px;border:1px solid #2b4a7a;background:#0d1730;color:#fff;margin:4px 0 10px;outline:none"></label>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="wpBadge start" style="border:none;cursor:pointer;font-family:inherit" data-act="authLogin">🔑 LOGIN</button>'+
+      '<button class="wpBadge has" style="border:none;cursor:pointer;font-family:inherit" data-act="authRegister">✨ REGISTER (naya account)</button></div>'+
+      '<div id="authStatus" style="margin-top:12px;font-size:13px;color:#ffd60a"></div>'+
+      '<p style="color:#8fb8dd;font-size:12px;margin-top:10px">💡 Server URL khali chor do to game LOCAL mode me hi chalega (offline dost AI). Free server lagane ka tareeqa README me hai.</p>';
+  }
+  openModal('👤 ACCOUNT (ONLINE)',body);
+}
+async function doAuth(mode){
+  const st=document.getElementById('authStatus');
+  const url=(document.getElementById('authServerUrl')||{}).value||'';
+  const user=((document.getElementById('authUser')||{}).value||'').trim();
+  const pass=((document.getElementById('authPass')||{}).value||'');
+  try{ localStorage.setItem('arenaBackendUrl', url.trim().replace(/\/+$/,'')); }catch(e){}
+  if(!backendURL()){ if(st) st.textContent='❌ Pehle Server URL likho'; return; }
+  if(st) st.textContent='⏳ Connect ho raha hai...';
+  try{
+    const r=await apiCall(mode==='register'?'/api/register':'/api/login','POST',{username:user,password:pass});
+    authToken=r.token;
+    try{ localStorage.setItem('arenaToken',authToken); }catch(e){}
+    applyServerProfile(r.profile);
+    showToast('✅ Login ho gaya! 🌐 ONLINE mode ready hai');
+    beep(880,0.15,'square',0.05); setTimeout(()=>beep(1174,0.18,'square',0.05),110);
+    closeModal();
+    wsConnect();
+  }catch(e){
+    if(st) st.textContent='❌ '+((e&&e.error)||'Server connect nahi hua — URL check karo');
+  }
+}
+function doLogout(){
+  authToken=''; authProfile=null;
+  try{ localStorage.removeItem('arenaToken'); }catch(e){}
+  if(wsock){ try{wsock.close();}catch(e){} wsock=null; wsReady=false; }
+  updateAccountPill();
+  renderAuth();
+  showToast('👋 Logout ho gaya — LOCAL mode chal raha hai');
+}
+function queueStatus(t){ const el=document.getElementById('queueStatus'); if(el) el.textContent=t; }
+function sendQueue(){
+  const chk=document.getElementById('botFillChk');
+  online.botFill = chk? chk.checked : true;
+  if(wsSendSafe({t:'queue',botFill:online.botFill})) queueStatus('🔍 Matchmaking... players dhund rahe hain ⏳');
+  else queueStatus('⏳ Server se connect ho raha hai...');
+}
+function onlineStartFlow(){
+  if(!backendURL()){ renderAuth(); showToast('🌐 Pehle Server URL lagao (👤 LOGIN)'); return; }
+  if(!authToken){ renderAuth(); showToast('🌐 Online ke liye login karo'); return; }
+  document.getElementById('queueBox').classList.remove('hidden');
+  queueStatus('⏳ Server se connect ho raha hai...');
+  if(wsReady) sendQueue();
+  else { online.pendingQueue=true; wsConnect(); }
+}
+function wsConnect(){
+  if(wsock && (wsock.readyState===0||wsock.readyState===1)) return;
+  const base=backendURL();
+  if(!base||!authToken) return;
+  const url=base.replace(/^http/,'ws')+'/ws';
+  try{ wsock=new WebSocket(url); }catch(e){ queueStatus('❌ Server URL ghalat hai'); return; }
+  wsock.onopen=()=>{ wsSendSafe({t:'auth',token:authToken}); };
+  wsock.onmessage=(ev)=>{
+    let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+    if(m.t==='error'){ showToast('❌ '+m.message); queueStatus('❌ '+m.message); return; }
+    if(m.t==='welcome'){
+      wsReady=true;
+      applyServerProfile(m.profile);
+      queueStatus('✅ Server connected! Matchmaking...');
+      if(online.matchId && online.active){ wsSendSafe({t:'rejoin',matchId:online.matchId}); }
+      else if(online.pendingQueue){ online.pendingQueue=false; sendQueue(); }
+      return;
+    }
+    if(m.t==='queued'){ queueStatus('🔍 Queue me ho — position #'+m.position+'... players ka wait hai ⏳'); return; }
+    if(m.t==='queueCancelled'){ document.getElementById('queueBox').classList.add('hidden'); return; }
+    if(m.t==='matchStart'){ startOnlineMatch(m); return; }
+    if(m.t==='snapshot'){ applyOnlineSnapshot(m); return; }
+    if(m.t==='state'){ applyOnlineState(m); return; }
+    if(m.t==='dmg'){ onOnlineDmg(m); return; }
+    if(m.t==='death'){ onOnlineDeath(m); return; }
+    if(m.t==='matchEnd'){ showOnlineEnd(m.results); return; }
+  };
+  wsock.onclose=()=>{
+    wsReady=false;
+    if(online.active && !online.ended){
+      queueStatus('🔄 Connection toot gaya — reconnect ho raha hai...');
+      showBanner('🔄 RECONNECT ho raha hai...');
+      setTimeout(()=>wsConnect(),1800);
+    }
+  };
+  wsock.onerror=()=>{ queueStatus('❌ Server connect nahi hua — URL/password check karo'); };
+}
+function applyServerZone(z){
+  if(!z||!zone) return;
+  zone.x=z.x; zone.y=z.y; zone.r=z.r; zone.tx=z.x; zone.ty=z.y; zone.tr=z.r;
+}
+function makeRemote(pl){
+  const r=makePlayer(pl.name||'Enemy');
+  r.isPlayer=false;
+  r.id=pl.id;
+  const seed=(String(pl.id)+'').split('').reduce((a,c)=>a+c.charCodeAt(0),0);
+  r.outfit={shirt:seed%10,pants:(seed>>2)%8,skin:seed%3,hairC:(seed>>3)%7,hairS:seed%6,shoes:seed%6,backpack:seed%5};
+  r.x=pl.x; r.y=pl.y; r.angle=pl.angle||0; r.hp=(pl.hp!=null?pl.hp:100); r.maxhp=pl.maxhp||100;
+  r.alive=pl.alive!==false; r.crouch=false; r.gun=pl.weapon||0;
+  return r;
+}
+function startOnlineMatch(m){
+  genWorld(selectedLevel);
+  gunAmmo=GUNS.map(g=>g.mag);
+  player=makePlayer(profile.name);
+  matchTotal=m.players.length;
+  bots=[];
+  bullets=[]; particles=[]; floaters=[];
+  zone=makeZone(selectedLevel);
+  drop={mode:'landed',planeX:player.x,planeY:player.y};
+  const me=m.players.find(p=>p.id===m.youId);
+  if(me){ player.x=me.x; player.y=me.y; }
+  matchStats={kills:0,dmg:0,xp:0,gold:0,looted:0};
+  matchTimer=0;
+  remotes.clear();
+  online.names={};
+  online.active=true; online.ended=false; online.spectating=false;
+  online.matchId=m.matchId; online.youId=m.youId;
+  for(const pl of m.players){
+    online.names[pl.id]=pl.name+(pl.isBot?' 🤖':'');
+    if(pl.id!==m.youId) remotes.set(pl.id, makeRemote(pl));
+  }
+  applyServerZone(m.zone);
+  cam.x=clamp(player.x-W/2,0,Math.max(0,WORLD-W));
+  cam.y=clamp(player.y-H/2,0,Math.max(0,WORLD-H));
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('endScreen').classList.add('hidden');
+  document.getElementById('pauseScreen').classList.add('hidden');
+  document.getElementById('queueBox').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('dropBtn').classList.add('hidden');
+  if(isTouch) showTouchUI(true);
+  document.getElementById('playerNameHud').textContent=profile.name;
+  document.getElementById('hudLevel').textContent='🌐 ONLINE • LV '+(selectedLevel+1);
+  document.getElementById('killCount').textContent='0';
+  document.getElementById('killfeed').innerHTML='';
+  document.getElementById('reloadMsg').classList.add('hidden');
+  document.getElementById('zoneMsg').textContent='';
+  refreshWeaponHUD(); refreshHpHUD();
+  viewMode='top';
+  mouse.x=W/2; mouse.y=H*0.42; mouse.down=false; mouseDXAcc=0; lastMouseX=null;
+  state='playing'; paused=false;
+  showBanner('🌐 ONLINE MATCH — '+m.players.length+' PLAYERS! 💥');
+  beep(523,0.12,'square',0.05); setTimeout(()=>beep(784,0.16,'square',0.05),120);
+}
+function applyOnlineSnapshot(m){
+  applyServerZone(m.zone);
+  for(const pl of m.players){
+    if(pl.id===online.youId){
+      if(m.you){ player.hp=m.you.hp; if(!m.you.alive){ player.alive=false; online.spectating=true; } }
+      continue;
+    }
+    let r=remotes.get(pl.id);
+    if(!r){ r=makeRemote(pl); remotes.set(pl.id,r); }
+    syncRemote(r,pl);
+  }
+  document.getElementById('queueBox').classList.add('hidden');
+  showBanner('🔄 WAPAS CONNECT! Match jari hai 💪');
+  beep(660,0.12,'square',0.05);
+}
+function syncRemote(r,p){
+  const dx=p.x-r.x, dy=p.y-r.y;
+  r.phase=(r.phase||0)+Math.min(30,Math.hypot(dx,dy))*0.045;
+  r.x=p.x; r.y=p.y; r.angle=p.angle;
+  if(p.hp!=null) r.hp=p.hp;
+  if(p.maxhp) r.maxhp=p.maxhp;
+  r.alive=p.alive!==false;
+  r.crouch=!!p.crouch;
+  if(p.weapon!=null){ r.gun=p.weapon; r.weapon=p.weapon; }
+}
+function applyOnlineState(m){
+  if(!online.active) return;
+  applyServerZone(m.zone);
+  for(const p of m.players){
+    if(p.id===online.youId){
+      if(player.hp!==p.hp){
+        const lost=p.hp<player.hp;
+        player.hp=p.hp;
+        if(lost){
+          document.getElementById('hurtVin').style.opacity=0.9;
+          beep(120,0.08,'sawtooth',0.04);
+        }
+      }
+      if(!p.alive && player.alive){
+        player.alive=false; player.hp=0; online.spectating=true;
+        showBanner('💀 ELIMINATED! Spectating... agla match START se 🔄');
+        beep(180,0.4,'sawtooth',0.06);
+      }
+      refreshHpHUD();
+      continue;
+    }
+    const r=remotes.get(p.id);
+    if(r) syncRemote(r,p);
+  }
+}
+function onOnlineDmg(m){
+  if(m.targetId===online.youId){
+    floaters.push({x:player.x+rand(-8,8),y:player.y-28,vy:-48,t:0,life:0.7,text:'-'+m.amount,col:'#ff4757',big:false});
+    document.getElementById('hurtVin').style.opacity=0.9;
+    return;
+  }
+  const r=remotes.get(m.targetId);
+  if(r) floaters.push({x:r.x+rand(-8,8),y:r.y-28,vy:-48,t:0,life:0.7,text:m.amount,col:(m.byId===online.youId?'#ffd60a':'#fff'),big:false});
+  if(m.byId===online.youId){
+    matchStats.dmg+=m.amount;
+    document.getElementById('dmgVin').style.opacity=1;
+  }
+}
+function onOnlineDeath(m){
+  const vn=online.names[m.id]||'?';
+  const kn=m.killerId?(online.names[m.killerId]||'?'):null;
+  if(kn) addKillfeed(kn,vn,'',m.killerId===online.youId,m.id===online.youId);
+  const r=remotes.get(m.id);
+  if(r){
+    for(let i=0;i<18;i++) particles.push({x:r.x,y:r.y,vx:rand(-240,240),vy:rand(-240,240),life:rand(.3,.7),t:0,col:'#ff4757',r:rand(2,4.5)});
+    r.alive=false; r.hp=0;
+  }
+  if(m.killerId===online.youId){
+    matchStats.kills++;
+    document.getElementById('killCount').textContent=matchStats.kills;
+    floaters.push({x:player.x,y:player.y-40,vy:-34,t:0,life:1.1,text:'+KILL',col:'#ff6b81',big:true});
+    beep(880,0.12,'square',0.05); setTimeout(()=>beep(1320,0.14,'square',0.05),90);
+  }
+}
+function showOnlineEnd(results){
+  if(!results) return;
+  const mine=results.find(r=>r.id===online.youId)||{place:results.length,kills:0,dmg:0,xp:0,gold:0};
+  online.ended=true; online.active=false;
+  state='over';
+  document.getElementById('dropBtn').classList.add('hidden');
+  document.getElementById('queueBox').classList.add('hidden');
+  const won=mine.place===1;
+  const title=document.getElementById('endTitle');
+  title.textContent=won?'🏆 BOOYAH!':'#'+mine.place;
+  title.className=won?'win':'';
+  document.getElementById('endSub').textContent=won
+    ? 'ONLINE match jeet gaye! 🏆 Server ne rewards save kar diye 💎'
+    : 'Tum #'+mine.place+' aaye (online)! Server rewards save ho gaye ✅';
+  document.getElementById('stPlace').textContent='#'+mine.place;
+  document.getElementById('stKills').textContent=mine.kills;
+  document.getElementById('stDmg').textContent=mine.dmg;
+  document.getElementById('stXp').textContent='+'+mine.xp;
+  document.getElementById('stGold').textContent='+'+mine.gold;
+  profile.history.unshift({place:mine.place,kills:mine.kills,map:LEVELS[selectedLevel].name,mode:'online',date:new Date().toLocaleDateString('en-GB')});
+  profile.history=profile.history.slice(0,8);
+  saveProfile();
+  missionAdd('play',1); missionAdd('kills',mine.kills); missionAdd('dmg',mine.dmg);
+  if(won) missionAdd('win',1);
+  if(mine.place<=10) missionAdd('place3',1);
+  apiCall('/api/profile','GET').then(r=>applyServerProfile(r.profile)).catch(()=>{});
+  setTimeout(()=>{
+    document.getElementById('endScreen').classList.remove('hidden');
+    document.getElementById('hud').classList.add('hidden');
+    if(won){ beep(523,0.15,'square',0.06); setTimeout(()=>beep(659,0.15,'square',0.06),130); setTimeout(()=>beep(784,0.25,'square',0.06),260); }
+    else beep(200,0.4,'sawtooth',0.05);
+  },700);
+}
+function onlineAliveCount(){
+  let n=(player&&player.alive)?1:0;
+  remotes.forEach(r=>{ if(r.alive) n++; });
+  return n;
+}
+function angleDiff(a,b){
+  let d=a-b;
+  while(d>Math.PI)d-=Math.PI*2;
+  while(d<-Math.PI)d+=Math.PI*2;
+  return d;
+}
+function onlineClaimShot(p, aimAngle){
+  if(!wsReady||!online.active) return;
+  const g=GUNS[p.gun];
+  let best=null, bestScore=1e9;
+  remotes.forEach((r,id)=>{
+    if(!r.alive) return;
+    const dx=r.x-p.x, dy=r.y-p.y;
+    const dist=Math.hypot(dx,dy);
+    if(dist>g.range*1.15+40) return;
+    const rel=Math.abs(angleDiff(Math.atan2(dy,dx),aimAngle));
+    const tol=Math.atan2(34,Math.max(30,dist))+0.07+g.spread*2;
+    if(rel<tol && dist<bestScore){ bestScore=dist; best=r; }
+  });
+  if(best) wsSendSafe({t:'shot',targetId:best.id,weapon:p.gun});
+}
+function onlineSendState(){
+  if(!online.active||!wsReady||!player||!player.alive) return;
+  const now=performance.now();
+  if(now-online.lastSend<95) return;
+  online.lastSend=now;
+  wsSendSafe({t:'state',x:Math.round(player.x),y:Math.round(player.y),angle:+player.angle.toFixed(3),crouch:!!player.crouch,weapon:player.gun});
+}
+document.getElementById('accountBtn').addEventListener('click',()=>{
+  ensureAudio(); renderAuth(); beep(600,0.06,'square',0.03);
+  if(authToken&&backendURL()&&!authProfile){
+    apiCall('/api/profile','GET').then(r=>{ applyServerProfile(r.profile); renderAuth(); }).catch(()=>{});
+  }
+});
+document.getElementById('queueCancelBtn').addEventListener('click',()=>{
+  online.pendingQueue=false;
+  wsSendSafe({t:'cancelQueue'});
+  document.getElementById('queueBox').classList.add('hidden');
+  showToast('Matchmaking cancel ho gaya');
+});
+updateAccountPill();
+if(authToken&&backendURL()){
+  apiCall('/api/profile','GET').then(r=>applyServerProfile(r.profile)).catch(()=>{});
+}
 
 /* init lobby */
 refreshProfileUI();

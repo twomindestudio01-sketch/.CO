@@ -1,0 +1,52 @@
+name: Build Android APK (Capacitor)
+
+# Manual run: GitHub repo -> Actions -> "Build Android APK (Capacitor)" -> Run workflow.
+# Produces app-debug.apk as a downloadable build artifact.
+# NOTE: first run may need fixes (Capacitor/Android versions) — share the log if it fails.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare web assets (same game as browser version)
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
+      - name: Install Capacitor and generate Android project
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARENA-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
