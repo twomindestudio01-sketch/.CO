@@ -209,11 +209,12 @@
       <button class="optBtn" id="weaponsBtn">🎒 MERI GUNS (Collection)</button>
       <h3 style="margin-top:14px">🎮 CONTROLS</h3>
       <div class="ctlList">
+        <b>Camera:</b> TOP view (👁️ button = FRONT view)<br>
         <b>Move:</b> WASD / Left Stick<br>
-        <b>Aim + Fire:</b> Mouse / Right Stick<br>
-        <b>Sprint:</b> SHIFT • <b>Reload:</b> R<br>
-        <b>Guns:</b> 1–8 keys / Scroll / tap slot<br>
-        <b>Dash:</b> SPACE • <b>Pause:</b> ESC<br>
+        <b>Aim + Fire:</b> Mouse aim + Click / Right Stick<br>
+        <b>Map kholo:</b> M key / 🗺️ button<br>
+        <b>Sprint:</b> SHIFT • <b>Reload:</b> R • <b>Dash:</b> SPACE<br>
+        <b>Guns:</b> 1–8 keys / Scroll / tap slot • <b>Pause:</b> ESC<br>
         <b>Plane se jump:</b> Click / SPACE / JUMP button
       </div>
     </div>
@@ -401,7 +402,7 @@ const LEVELS = [
 let selectedLevel = 0;
 
 /* ---------------- PROFILE ---------------- */
-let profile = {xp:0, name:"PlayerOne", gold:250, diamonds:15, startGun:0, view:"front",
+let profile = {xp:0, name:"PlayerOne", gold:250, diamonds:15, startGun:0, view:"top", v2topDefault:false,
   outfit:{shirt:0,pants:2,skin:1,hairC:0,hairS:0,shoes:0,backpack:2},
   ownedGuns:[true,false,false,false,false,false,false,false]};
 try{
@@ -420,7 +421,8 @@ try{
   }
 }catch(e){}
 if(!profile.ownedGuns[profile.startGun]) profile.startGun = 0;
-if(profile.view!=='top'&&profile.view!=='front') profile.view='front';
+if(profile.view!=='top'&&profile.view!=='front') profile.view='top';
+if(!profile.v2topDefault){ profile.view='top'; profile.v2topDefault=true; saveProfile(); }
 function saveProfile(){ try{ localStorage.setItem('neonBR_profile2', JSON.stringify(profile)); }catch(e){} }
 const playerLevel = ()=> Math.floor(profile.xp/500)+1;
 function rankOf(lvl){ return lvl>=40?"HEROIC 🏆":lvl>=28?"DIAMOND 💎":lvl>=18?"PLATINUM 🔷":lvl>=10?"GOLD 🥇":lvl>=5?"SILVER 🥈":"BRONZE 🥉"; }
@@ -1883,6 +1885,13 @@ function sp(x,y,h){
   const s=(H*0.95)/denom;
   return {x:W/2+p.cx*s, y:horizonY()+(H*0.62)*(150/denom)-(h||0)*s, s:s, cz:p.cz};
 }
+function spC(x,y,hh,minCz){
+  const p=proj(x,y);
+  const cz=Math.max(p.cz, minCz===undefined?25:minCz);
+  const denom=cz+150;
+  const s=(H*0.95)/denom;
+  return {x:W/2+p.cx*s, y:horizonY()+(H*0.62)*(150/denom)-(hh||0)*s, s:s, cz:p.cz};
+}
 function quadFill(a,b,c,d,fill){
   if(!a||!b||!c||!d) return;
   ctx.fillStyle=fill;
@@ -1900,36 +1909,42 @@ function edgePoint(hs,side,val){
   return [hs.x+hs.w,val];
 }
 function drawHouseEdges(hs,fromInside){
-  const cc=proj(hs.x+hs.w/2,hs.y+hs.h/2).cz;
   const shade=[0.04,0.24,0.12,0.32];
+  const S = fromInside?sp:spC;
+  const edges=[];
   for(let ei=0;ei<4;ei++){
     const side=EDGE_SIDE[ei];
     const ec=edgeCorners(hs,ei), A=ec[0], B=ec[1];
     const mc=proj((A[0]+B[0])/2,(A[1]+B[1])/2).cz;
-    const vis = fromInside ? (mc>25) : (mc<cc-5);
-    if(!vis) continue;
-    const a0=sp(A[0],A[1],0), b0=sp(B[0],B[1],0), b1=sp(B[0],B[1],80), a1=sp(A[0],A[1],80);
+    edges.push({side:side,A:A,B:B,mc:mc});
+  }
+  edges.sort((a,b)=>b.mc-a.mc); // door wali edges pehle (far faces), paas wali baad me
+  for(const e of edges){
+    const side=e.side, A=e.A, B=e.B;
+    if(fromInside && e.mc<=25) continue;
+    const a0=S(A[0],A[1],0), b0=S(B[0],B[1],0), b1=S(B[0],B[1],80), a1=S(A[0],A[1],80);
     quadFill(a0,b0,b1,a1,hs.wallC);
     if(shade[side]>0) quadFill(a0,b0,b1,a1,'rgba(0,0,0,'+shade[side]+')');
     if(side===hs.doorSide && hs.doorGap){
       const p0=edgePoint(hs,side,hs.doorGap[0]), p1=edgePoint(hs,side,hs.doorGap[1]);
-      quadFill(sp(p0[0],p0[1],0),sp(p1[0],p1[1],0),sp(p1[0],p1[1],54),sp(p0[0],p0[1],54),'#2e2013');
+      quadFill(S(p0[0],p0[1],0),S(p1[0],p1[1],0),S(p1[0],p1[1],54),S(p0[0],p0[1],54),'#2e2013');
     }
     for(const wn of hs.windows){
       const onSide = side===0 ? (wn.y===hs.y&&wn.h===14) : side===1 ? (wn.y===hs.y+hs.h-14) : side===2 ? (wn.x===hs.x&&wn.w===14) : (wn.x===hs.x+hs.w-14&&wn.w===14);
       if(!onSide) continue;
       const a=(side<2)?wn.x:wn.y, b=(side<2)?wn.x+wn.w:wn.y+wn.h;
       const p0=edgePoint(hs,side,a), p1=edgePoint(hs,side,b);
-      quadFill(sp(p0[0],p0[1],28),sp(p1[0],p1[1],28),sp(p1[0],p1[1],58),sp(p0[0],p0[1],58),'rgba(150,215,255,0.95)');
+      quadFill(S(p0[0],p0[1],28),S(p1[0],p1[1],28),S(p1[0],p1[1],58),S(p0[0],p0[1],58),'rgba(150,215,255,0.95)');
     }
   }
 }
 function drawHouseFront(hs){
+  if(proj(hs.x+hs.w/2,hs.y+hs.h/2).cz<-90) return;
   const cs=[[hs.x,hs.y],[hs.x+hs.w,hs.y],[hs.x+hs.w,hs.y+hs.h],[hs.x,hs.y+hs.h]];
-  const fl=cs.map(c=>sp(c[0],c[1],0));
+  const fl=cs.map(c=>spC(c[0],c[1],0,25));
   quadFill(fl[0],fl[1],fl[2],fl[3],hs.floor);
   drawHouseEdges(hs,false);
-  const rf=cs.map(c=>sp(c[0],c[1],80));
+  const rf=cs.map(c=>spC(c[0],c[1],80,25));
   quadFill(rf[0],rf[1],rf[2],rf[3],hs.roof);
   if(rf[0]&&rf[1]&&rf[2]&&rf[3]){
     ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.lineWidth=3;
@@ -1953,7 +1968,8 @@ function drawInsideHouseFront(hs){
   drawHouseEdges(hs,true);
 }
 function drawObstacleFront(o){
-  const g=sp(o.x,o.y,0); if(!g) return;
+  if(proj(o.x,o.y).cz<-80) return;
+  const g=spC(o.x,o.y,0,25);
   const s=g.s;
   ctx.fillStyle='rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(g.x,g.y,o.r*1.05*s,o.r*0.4*s,0,0,TAU); ctx.fill();
@@ -1982,9 +1998,10 @@ function drawObstacleFront(o){
 }
 function drawPickupFront(pk){
   const bob=Math.sin(timeNow*3+pk.bob)*5;
-  const g=sp(pk.x,pk.y,26+bob); if(!g) return;
+  if(proj(pk.x,pk.y).cz<-70) return;
+  const g=spC(pk.x,pk.y,26+bob,25);
   const r=Math.max(9,pk.r*g.s*0.8);
-  const gg=sp(pk.x,pk.y,0);
+  const gg=spC(pk.x,pk.y,0,25);
   if(gg){ ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(gg.x,gg.y,r*0.9,r*0.35,0,0,TAU); ctx.fill(); }
   ctx.beginPath(); ctx.arc(g.x,g.y,r,0,TAU);
   if(pk.kind==='gun'){
@@ -2004,7 +2021,8 @@ function drawPickupFront(pk){
   }
 }
 function drawBotFront(b){
-  const g=sp(b.x,b.y,0); if(!g||g.cz<24) return;
+  if(proj(b.x,b.y).cz<-70) return;
+  const g=spC(b.x,b.y,0,25);
   if(g.x<-260||g.x>W+260) return;
   const s=(48*g.s)/122;
   ctx.fillStyle='rgba(0,0,0,0.3)';
@@ -2099,7 +2117,8 @@ function drawFloatersTop(){
 function drawFloatersFront(){
   ctx.save(); ctx.textAlign='center';
   for(const f of floaters){
-    const pt=sp(f.x,f.y,44); if(!pt||pt.cz<10) continue;
+    if(proj(f.x,f.y).cz<-60) continue;
+    const pt=spC(f.x,f.y,44,25);
     const fs=clamp(pt.s,0.5,1.8);
     ctx.globalAlpha=1-f.t/f.life;
     ctx.font='900 '+((f.big?30:21)*fs)+'px Arial';
@@ -2172,7 +2191,8 @@ function renderFront(){
   for(let ix=ix0;ix<=ix1;ix++) for(let iy=iy0;iy<=iy1;iy++){
     if((ix+iy)%2!==0) continue;
     const x0=ix*cell, y0=iy*cell;
-    quadFill(sp(x0,y0,0),sp(x0+cell,y0,0),sp(x0+cell,y0+cell,0),sp(x0,y0+cell,0),'rgba(255,255,255,0.05)');
+    if(proj(x0+cell/2,y0+cell/2).cz<-60) continue;
+    quadFill(spC(x0,y0,0,12),spC(x0+cell,y0,0,12),spC(x0+cell,y0+cell,0,12),spC(x0,y0+cell,0,12),'rgba(255,255,255,0.05)');
   }
   // world border far line
   // decor dots
@@ -2189,12 +2209,14 @@ function renderFront(){
   const items=[];
   for(const hs of houses){
     if(ihs&&hs===ihs) continue;
-    const c=proj(hs.x+hs.w/2,hs.y+hs.h/2);
-    items.push({cz:c.cz,fn:()=>drawHouseFront(hs)});
+    let ncz=1e9;
+    const hc=[[hs.x,hs.y],[hs.x+hs.w,hs.y],[hs.x+hs.w,hs.y+hs.h],[hs.x,hs.y+hs.h]];
+    for(const cc2 of hc){ const pc=proj(cc2[0],cc2[1]).cz; if(pc<ncz) ncz=pc; }
+    items.push({cz:ncz,fn:()=>drawHouseFront(hs)});
   }
-  for(const o of obstacles){ const c=proj(o.x,o.y); if(c.cz>-40) items.push({cz:c.cz,fn:()=>drawObstacleFront(o)}); }
-  for(const pk of pickups){ if(pk.taken) continue; const c=proj(pk.x,pk.y); if(c.cz>-40) items.push({cz:c.cz,fn:()=>drawPickupFront(pk)}); }
-  for(const b of bots){ if(!b.alive) continue; const c=proj(b.x,b.y); if(c.cz>-40) items.push({cz:c.cz,fn:()=>drawBotFront(b)}); }
+  for(const o of obstacles){ const c=proj(o.x,o.y); if(c.cz>-90) items.push({cz:c.cz,fn:()=>drawObstacleFront(o)}); }
+  for(const pk of pickups){ if(pk.taken) continue; const c=proj(pk.x,pk.y); if(c.cz>-90) items.push({cz:c.cz,fn:()=>drawPickupFront(pk)}); }
+  for(const b of bots){ if(!b.alive) continue; const c=proj(b.x,b.y); if(c.cz>-90) items.push({cz:c.cz,fn:()=>drawBotFront(b)}); }
   items.sort((a,b)=>b.cz-a.cz);
   for(const it of items) it.fn();
   // zone wall
@@ -2209,8 +2231,9 @@ function renderFront(){
   }
   // particles
   for(const p of particles){
-    const pt=sp(p.x,p.y,22);
-    if(pt&&pt.cz>15){
+    if(proj(p.x,p.y).cz<-80) continue;
+    const pt=spC(p.x,p.y,22,25);
+    if(pt){
       ctx.globalAlpha=1-p.t/p.life;
       ctx.fillStyle=p.col;
       ctx.beginPath(); ctx.arc(pt.x,pt.y,Math.max(1.2,p.r*pt.s*1.4),0,TAU); ctx.fill();
