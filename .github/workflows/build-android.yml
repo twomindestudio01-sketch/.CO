@@ -39,16 +39,18 @@ jobs:
       - name: Install Capacitor and generate Android project
         run: |
           npm init -y
-          npm install @capacitor/core@9.2.1 @capacitor/cli@9.2.1 @capacitor/android@9.2.1
-          npx cap add android
-          npx cap sync android
+          npm pkg set name=arena-app version=1.0.0
+          npm install @capacitor/core@9.2.1 @capacitor/cli@9.2.1 @capacitor/android@9.2.1 > /tmp/npm-install.log 2>&1 || { echo "::error::npm install FAILED%0A$(tail -25 /tmp/npm-install.log | sed 's/%/%25/g; s/:/%3A/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          npx cap add android > /tmp/cap-add.log 2>&1 || { echo "::error::cap add android FAILED%0A$(tail -25 /tmp/cap-add.log | sed 's/%/%25/g; s/:/%3A/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          npx cap sync android > /tmp/cap-sync.log 2>&1 || { echo "::error::cap sync FAILED%0A$(tail -25 /tmp/cap-sync.log | sed 's/%/%25/g; s/:/%3A/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
 
       - name: Build debug APK
         run: |
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug > /tmp/gradle.log 2>&1 || { echo "::error::gradle assembleDebug FAILED%0A$(tail -30 /tmp/gradle.log | sed 's/%/%25/g; s/:/%3A/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          tail -5 /tmp/gradle.log
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
