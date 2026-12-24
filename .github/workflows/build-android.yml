@@ -59,7 +59,7 @@ jobs:
             echo "--- cap sync ---"; tail -20 /tmp/cap-sync.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          ls android >/dev/null 2>&1 || { echo "::error::android project missing"; exit 1; }
+          [ -d android/app ] || { echo "::error::android app project missing"; exit 1; }
 
       - name: Build debug APK
         run: |
