@@ -1,0 +1,17 @@
+{
+  "name": "arena-server",
+  "version": "0.1.0",
+  "description": "ARENA dedicated game server: REST auth/profile/shop API + WebSocket authoritative multiplayer (dev milestone).",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test-client.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "ws": "^8.17.1"
+  }
+}
