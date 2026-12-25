@@ -35,6 +35,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html www/index.html
+          cp game3d.html www/game3d.html
 
       - name: Install Capacitor and generate Android project
         run: |
